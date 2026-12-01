@@ -1,62 +1,55 @@
 <div align="center">
-  <img src="README_assets/banner.png" alt="Rated.GG Banner" width="1200" style="border-radius: 12px; margin-bottom: 24px; box-shadow: 0 20px 50px rgba(0,0,0,0.5);" />
+  <img src="brand/v2/directions/B-slant/logo-dark.svg" alt="Rated" width="220" />
 
-  # 🚀 Rated.GG
-  ### *The Ultimate Forensic Dossier for CS2 Players*
+  <h3>Demo-Verified CS2 Analytics &amp; Match Intelligence</h3>
 
   [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://opensource.org/licenses/MIT)
-  [![Stack: Next.js + Vite](https://img.shields.io/badge/Stack-Next.js%20%2B%20Vite-black?logo=nextdotjs)](https://nextjs.org/)
-  [![Intelligence: Automated Forensic Sync](https://img.shields.io/badge/Intelligence-Automated%20Forensic%20Sync-teal)](https://github.com/Wxrst1/Rated.GG)
+  [![Stack: React 19 + Vite + Express](https://img.shields.io/badge/Stack-React%2019%20%2B%20Vite%20%2B%20Express-black)](https://vitejs.dev/)
+  [![Deploy: Docker / Render](https://img.shields.io/badge/Deploy-Docker%20%2F%20Render-84cc16)](./render.yaml)
 
   <p align="center">
-    <b>Track, Analyze, and Validate.</b><br>
-    The world's most advanced Counter-Strike forensic intelligence engine, designed for high-precision profiling and competitive validation.
+    <b>Observational CS2 Telemetry. Zero Speculation.</b><br>
+    Demo-verified Premier &amp; Competitive stats, Rated Trust, 2D tactical replays, AI Demo Coach, Map Veto Advisor, and Discord Bot.
   </p>
 </div>
 
 <hr />
 
-## 🔍 Overview
+## Overview
 
-**Rated.GG** is more than just a stats tracker. It is a forensic intelligence platform that bridges the gap between raw match data and actionable player profiling. By integrating with Steam, Faceit, and Leetify, Rated.GG provides a **deep-dive forensic dossier** for any player, exposing metrics that standard trackers ignore.
+**Rated** is a demo-verified Counter-Strike 2 analytics platform built around real match telemetry. By parsing official CS2 demos and integrating with Steam and FACEIT, Rated builds structured player dossiers, match momentum timelines, 2D tactical replays, and actionable coaching reports.
 
-## ✨ Key Features
+## Key Features
 
-- **🛡️ Forensic Dossier Extraction (DEX)**: Automated profiling of any player using Steam IDs or vanity URLs.
-- **⚡ Automated Match Sync**: Real-time synchronization of match history across multiple platforms.
-- **📊 Advanced Biometry & Metrics**: 
-  - **Reaction Time (RT)** & **Time-to-Damage (TTD)**.
-  - **Preaim Accuracy** & **Crosshair Placement (CHP)**.
-  - **Wallbang & Smoke Efficiency** tracking.
-- **🌟 Community Reputation Engine**: A decentralized validation system where the community can vouch for or flag players based on their in-game integrity.
-- **🎯 Live Match Intelligence**: Real-time dashboard to monitor ongoing matches and opponent histories.
-- **📦 Global Tracking Synergy**: Integrated links to Leetify, CSStats, Faceit, and Steam profiles.
+- **Demo-Verified Player Profiles**: Premier progression, competitive map ranks, career combat &amp; role-aware impact, squad synergy, and teammate-verified reviews.
+- **Rated Trust**: Observational account &amp; match integrity signals with transparent sample gating (never cheat/clean verdicts).
+- **2D Tactical Replay &amp; Momentum Timeline**: Round-by-round 2D playback, deep-linked rounds (`?round=N`), PNG round cards, and WebM clip recording.
+- **AI Demo Coach &amp; Weekly Drills**: Telemetry-grounded match &amp; profile reviews with weekly practice drills (Gemini / OpenAI-compatible / deterministic fallback).
+- **Premier Map Pool &amp; Veto Advisor**: Personal map pool recommendations, head-to-head veto strategy, and 5v5 Lobby &amp; FACEIT Room scanner.
+- **Discord Bot &amp; Dynamic OG Cards**: `/rated lookup` and `/rated veto` slash commands plus server-rendered 1200×630 PNG preview cards.
 
-## 🛠️ Tech Stack
+## Tech Stack
 
-Built with a performance-first architecture to handle high-frequency data ingestion and heavy forensic processing.
+- **Frontend**: React 19, Vite 6, Tailwind CSS 4, `@astryxdesign/core`
+- **Backend**: Node.js, Express, TypeScript (`tsx`)
+- **Demo Parsing &amp; Rendering**: `@laihoe/demoparser2`, `cs2parser`, `@resvg/resvg-js`
+- **Database**: Supabase (PostgreSQL)
+- **AI Layer**: Google Gemini (`gemini-2.5-flash`) / OpenAI-compatible API / deterministic engine
+- **Authentication**: Passport.js (Steam OpenID)
 
-- **Frontend**: [React 19](https://react.dev/), [Vite](https://vitejs.dev/), [Framer Motion](https://www.framer.com/motion/), [Tailwind CSS](https://tailwindcss.com/)
-- **Backend Orchestration**: [Node.js (Express)](https://expressjs.com/), [tsx](https://github.com/esbuild-kit/tsx)
-- **Data Persistence**: [Supabase (PostgreSQL)](https://supabase.com/), [SQLite](https://sqlite.org/) (Local caching)
-- **Task Queueing**: [Redis](https://redis.io/) + [BullMQ](https://bullmq.io/) (Forensic Demo Processing)
-- **Intelligence Layer**: [Google Gemini AI](https://ai.google.dev/) (Pattern Recognition & Analysis)
-- **Authentication**: [Passport.js (Steam Strategy)](https://www.passportjs.org/packages/passport-steam/)
-
-## 🚀 Getting Started
+## Getting Started
 
 ### Prerequisites
 
-- **Node.js**: v18.x or higher
-- **Redis**: Running instance for match processing queues
-- **Supabase**: Active project with the provided schema
+- **Node.js**: v22.x recommended
+- **Supabase**: Active project with the schema in `master_schema.sql` and `migrations/`
 
 ### Local Installation
 
 1. **Clone the repository**:
    ```bash
-   git clone https://github.com/Wxrst1/Rated.GG.git
-   cd Rated.GG
+   git clone https://github.com/Wxrst1/rated.git
+   cd rated
    ```
 
 2. **Install dependencies**:
@@ -65,29 +58,25 @@ Built with a performance-first architecture to handle high-frequency data ingest
    ```
 
 3. **Configure Environment**:
-   Create a `.env` file from the provided ` .env.example` and fill in your API keys.
-   ```env
-   STEAM_API_KEY=your_key
-   SUPABASE_URL=your_url
-   SUPABASE_SERVICE_ROLE_KEY=sb_secret_...
-   ```
+   Copy `.env.example` to `.env` and fill in your keys (`STEAM_API_KEY`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, etc.).
 
-4. **Initialize Database**:
-   Run the SQL scripts in `supabase_setup.sql` on your Supabase dashboard or via CLI.
-
-5. **Start the Engine**:
+4. **Start local development**:
    ```bash
    npm run dev
    ```
+   *(Use `npm run dev:nobot` to run without the Steam Bot while production handles it.)*
 
-## 🤝 Contributing
-
-We welcome forensic experts and developers to contribute to the Rated.GG engine. Please feel free to open issues or submit pull requests.
+5. **Verify**:
+   ```bash
+   npm run lint
+   npm test
+   npm run build
+   ```
 
 ---
 
 <p align="center">
-  Developed with ❤️ by <b>Wxrst1</b>
+  Developed by <b>Wxrst1</b>
 </p>
 
 ### Security setup
