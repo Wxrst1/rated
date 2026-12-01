@@ -141,13 +141,20 @@ function AnalyticsTracker() {
         win.dataLayer!.push(args);
       };
     }
+    const isGtm = /^GTM-/i.test(gaId);
     if (!win.__ratedGaInitialized) {
       win.__ratedGaInitialized = true;
+      if (isGtm) {
+        win.dataLayer.push({ 'gtm.start': Date.now(), event: 'gtm.js' });
+      }
       win.gtag('js', new Date());
     }
-    win.gtag('config', gaId, {
-      page_path: `${pathname}${search}`,
-    });
+    const pagePath = `${pathname}${search}`;
+    if (isGtm) {
+      win.dataLayer.push({ event: 'page_view', page_path: pagePath });
+    } else {
+      win.gtag('config', gaId, { page_path: pagePath });
+    }
   }, [pathname, search]);
 
   return null;

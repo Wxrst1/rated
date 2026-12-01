@@ -61,7 +61,7 @@ export function injectOpenGraphMeta(html: string, reqPath: string, query: Record
     return html.includes('</head>') ? html.replace('</head>', `    ${tags}\n  </head>`) : html;
 }
 
-const GA_MEASUREMENT_ID_RE = /^G-[A-Z0-9]{4,20}$/i;
+const GA_MEASUREMENT_ID_RE = /^(G|GTM)-[A-Z0-9]{4,20}$/i;
 const CF_ANALYTICS_TOKEN_RE = /^[a-f0-9]{16,64}$/i;
 
 export function injectAnalyticsTags(
@@ -71,9 +71,10 @@ export function injectAnalyticsTags(
     const snippets: string[] = [];
     const gaId = options.gaMeasurementId?.trim();
     if (gaId && GA_MEASUREMENT_ID_RE.test(gaId)) {
+        const scriptPath = /^GTM-/i.test(gaId) ? 'gtm.js' : 'gtag/js';
         snippets.push(
             `<meta name="rated-ga-id" content="${escapeHtmlAttr(gaId)}" />`,
-            `<script async src="https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(gaId)}"></script>`,
+            `<script async src="https://www.googletagmanager.com/${scriptPath}?id=${encodeURIComponent(gaId)}"></script>`,
         );
     }
     const cfToken = options.cfAnalyticsToken?.trim();
