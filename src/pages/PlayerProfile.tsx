@@ -1,601 +1,1357 @@
+import AnalysisReadiness from '../components/AnalysisReadiness';
+import WeeklyDrillsCard from '../components/WeeklyDrillsCard';
+import type { CoachSampleQuality } from '../../lib/coachEvidence';
+import type { CoachSource, WeeklyDrill } from '../../lib/aiCoach';
+import { Selector } from '@astryxdesign/core/Selector';
+import { hasConfirmedResult } from '../../lib/matchResult';
+import MechanicsOverview from '../components/MechanicsOverview';
+import CareerCombatBreakdown, { type CareerSampleWindow } from '../components/CareerCombatBreakdown';
+import MapVetoAdvisor from '../components/MapVetoAdvisor';
+import PremierProgress from '../components/PremierProgress';
+import RanksTableCard from '../components/RanksTableCard';
+import ProfileTrust from '../components/ProfileTrust';
+import ReviewSignals from '../components/ReviewSignals';
+import TrustContextBar from '../components/TrustContextBar';
+import ActivityHeatmap from '../components/ActivityHeatmap';
+import AccountCard from '../components/AccountCard';
+import PlayerReviewModal from '../components/PlayerReviewModal';
+import InventoryTab from '../components/InventoryTab';
+import { evaluatePlayerFlags } from '../lib/playerFlags';
+import { saveRecentSearch } from '../lib/recentSearches';
+import { panelMotion } from '../lib/panelMotion';
+import { PlayerMatchTable, mapName } from '../components/MatchCard';
+import { Action, Field } from '../components/ui';
+import SectionTabs from '../components/SectionTabs';
+import { getMapThumbnail as getMapImage } from '../lib/mapImages';
+import { LoadError, PageSkeleton } from '../components/LoadingStates';
 import React, { useState, useEffect, useMemo } from 'react';
-import { useParams, Link } from 'react-router-dom';
+import { useParams, Link, useSearchParams } from 'react-router-dom';
 import { 
-  ThumbsUp, Clock, Trophy, Activity, 
-  ShieldAlert, Globe, 
-  User, Target, 
-  ArrowUpRight, ChevronRight, Shield,
-  Calendar, History, ActivitySquare,
-  AlertTriangle, Settings, Archive
+  Activity, Shield, MapPin, Heart, Award, Map as MapIcon,
+  ShieldAlert, RefreshCw, ArrowUpRight, Sparkles, Brain, CheckCircle2,
+  GitCompareArrows, ThumbsUp, ThumbsDown, Share2
 } from 'lucide-react';
+import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { cn } from '../lib/utils';
+import { getPremierColor } from '../lib/ranks';
+import { 
+  SectionHeader, RatingBadge, AvatarWithBadge, StatusBadge, MemberBadge
+} from '../components/Tactical';
 
-// --- UTILS ---
-const getAccountAge = (timestamp?: number) => {
-  if (!timestamp) return 'Loading...';
-  const date = new Date(timestamp * 1000);
-  const diff = Date.now() - date.getTime();
-  const years = Math.floor(diff / (1000 * 60 * 60 * 24 * 365.25));
-  const months = Math.floor((diff % (1000 * 60 * 60 * 24 * 365.25)) / (1000 * 60 * 60 * 24 * 30));
-  return `${years}y ${months}m`;
-}
-
-const getJoinDate = (timestamp?: number) => {
-   if (!timestamp) return '---';
-   const date = new Date(timestamp * 1000);
-   return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
-}
-
-const getMapThumbnail = (mapName: string) => {
-   const m = (mapName || '').toLowerCase();
-   const baseUrl = 'https://cdn.cloudflare.steamstatic.com/apps/csgo/images/csgo_react/map_icons/maps';
-   if (m.includes('mirage')) return `${baseUrl}/de_mirage.png`;
-   if (m.includes('dust')) return `${baseUrl}/de_dust2.png`;
-   if (m.includes('inferno')) return `${baseUrl}/de_inferno.png`;
-   if (m.includes('anubis')) return `${baseUrl}/de_anubis.png`;
-   if (m.includes('overpass')) return `${baseUrl}/de_overpass.png`;
-   if (m.includes('ancient')) return `${baseUrl}/de_ancient.png`;
-   if (m.includes('nuke')) return `${baseUrl}/de_nuke.png`;
-   if (m.includes('vertigo')) return `${baseUrl}/de_vertigo.png`;
-   return 'https://api.dicebear.com/7.x/identicon/svg?seed=map';
-}
-
-function StatBar({ label, value, unit, progress, reverseColor = false }: { label: string, value: string | number, unit?: string, progress: number, reverseColor?: boolean }) {
-   // RATED.GG Styling: Using Gold/Accent or Danger for critical ones
-   const isGood = reverseColor ? (progress < 50) : (progress > 50);
-   const colorClass = isGood ? 'bg-accent' : 'bg-danger';
-   const textColor = isGood ? 'text-accent' : 'text-danger';
-   
-   return (
-      <div className="flex flex-col gap-1 w-full relative">
-         <div className="flex justify-between items-center text-[10px] uppercase font-bold tracking-wider">
-            <span className="text-muted">{label}</span>
-            <span className={cn(textColor)}>{value}{unit}</span>
-         </div>
-         <div className="h-1 bg-white/5 rounded-full overflow-hidden">
-            <div className={cn("h-full rounded-full transition-all duration-1000", colorClass)} style={{ width: `${Math.min(Math.max(progress, 0), 100)}%` }} />
-         </div>
-      </div>
-   );
-}
+import { MIN_PROFILE_MATCHES, profileAverage, profileMetricEntries, profileMetrics, profileSampleLabel } from '../lib/profileSample';
+import { EncountersSection } from '../components/Profile/EncountersSection';
+import { getRelativeTime } from '../components/Profile/ProfileWidgets';
+import { createIdempotencyKey, fetchCachedJson, getCachedJson, invalidateApiCache } from '../lib/apiCache';
+import { useRatedToast } from '../components/ToastProvider';
+import { exportProfileShareCard } from '../lib/shareCard';
 
 export default function PlayerProfile() {
-  const { steamId } = useParams<{ steamId: string }>();
-  const [player, setPlayer] = useState<any>(null);
-  const [me, setMe] = useState<any>(null);
-  const [loading, setLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState('Overview');
-  const [activeSubTab, setActiveSubTab] = useState('CSRep');
-  
-  const isLoggedIn = useMemo(() => me && me.steam_id, [me]);
+  const { steamId } = useParams();
+  const navigate_toast = useRatedToast();
+  const initialCache = steamId && steamId !== 'undefined' && steamId !== 'null'
+    ? getCachedJson<any>(`/api/player/${encodeURIComponent(steamId)}`)
+    : undefined;
+  const [profile, setProfile] = useState<any>(initialCache?.profile ?? null);
+  const [user, setUser] = useState<any>(initialCache?.user ?? null);
+  const [matches, setMatches] = useState<any[]>(initialCache?.matches || []);
+  const [encounters, setEncounters] = useState<any[]>(initialCache?.encounters || []);
+  const [encounterPage, setEncounterPage] = useState(1);
+  const [encounterSearch, setEncounterSearch] = useState('');
+  const encounterQuery = encounterSearch.trim().toLowerCase();
+  const matchingEncounters = encounters.filter(encounter =>
+    [encounter.name, encounter.steamId].some(value => value?.toLowerCase().includes(encounterQuery)));
+  const encounterPages = Math.max(1, Math.ceil(matchingEncounters.length / 12));
+  const visibleEncounterPage = Math.min(encounterPage, encounterPages);
+  const [social, setSocial] = useState<any>(initialCache?.social ?? null);
+  const [vote, setVote] = useState<{
+    steamId: string; pending?: boolean; message?: string;
+    trust?: { score: number | null; total: number; positive: number };
+  }>();
+  const [reviewModal, setReviewModal] = useState<'POSITIVE' | 'NEGATIVE' | null>(null);
+  const [loading, setLoading] = useState(!initialCache?.profile);
+  const [section, setSection] = useSearchParams();
+  const requestedTab = section.get('tab')?.toUpperCase();
+  const activeTab = requestedTab && ['MATCHES', 'INVENTORY', 'COMMUNITY'].includes(requestedTab) ? requestedTab : 'OVERVIEW';
+  function updateSection(values: Record<string, string>) {
+    const next = new URLSearchParams(section);
+    for (const [key, value] of Object.entries(values)) {
+      if (value === 'ALL' || value === 'OVERVIEW') next.delete(key);
+      else next.set(key, value);
+    }
+    setSection(next);
+  }
+  const setActiveTab = (tab: string) => updateSection({ tab: tab === 'OVERVIEW' ? tab : tab.toLowerCase() });
+  const matchFilter = section.get('result') || 'ALL';
+  const mapFilter = section.get('map') || 'ALL';
+  const modeFilter = section.get('mode') || 'ALL';
+  const historyParams = new URLSearchParams(section);
+  historyParams.set('tab', 'matches');
+  const historyPath = `/player/${encodeURIComponent(steamId || '')}?${historyParams}`;
+  const [syncing, setSyncing] = useState(false);
+  const [submitCode, setSubmitCode] = useState('');
+  const [importMessage, setImportMessage] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [sampleWindow, setSampleWindow] = useState<CareerSampleWindow>(90);
+  const shouldReduceMotion = useReducedMotion();
+  const [scoutReport, setScoutReport] = useState<{
+    source: CoachSource;
+    model?: string;
+    playstyle: string;
+    headline: string;
+    summary: string;
+    strengths: string[];
+    focusAreas: string[];
+    weeklyDrills?: WeeklyDrill[];
+    dataQuality?: CoachSampleQuality;
+  } | null>(null);
+  const [scoutLoading, setScoutLoading] = useState(false);
+  const [scoutError, setScoutError] = useState<string | null>(null);
 
   useEffect(() => {
-    const fetchData = async () => {
-      setLoading(true);
-      try {
-        const [playerRes, meRes] = await Promise.all([
-          fetch(`/api/player/${steamId}`),
-          fetch(`/api/auth/me`)
-        ]);
-        if (playerRes.ok) setPlayer(await playerRes.json());
-        if (meRes.ok) {
-           const meData = await meRes.json();
-           setMe(meData.authenticated ? meData.user : null);
-        }
-      } catch (error) {
-        console.error('Failed to fetch player data', error);
-      } finally {
-        setLoading(false);
-      }
-    };
-    fetchData();
+    setScoutReport(null);
+    setScoutError(null);
   }, [steamId]);
 
-  useEffect(() => {
-    if (player) {
-      console.log(`[DEBUG] Identity: ${player.name} | Premier Rating: ${player.premierRating} | World Rank: ${player.worldRank}`);
-    }
-  }, [player]);
-
-  // AUTOMATIC MAP STATS CALCULATION FROM BOT DATA
-  const mapStats = useMemo(() => {
-    if (!player?.matches) return [];
-    const stats: Record<string, any> = {};
-    
-    player.matches.forEach((m: any) => {
-      const mapName = m.map || 'Unknown';
-      if (!stats[mapName]) {
-        stats[mapName] = { name: mapName, matches: 0, wins: 0, kills: 0, deaths: 0, adrSum: 0, hsSum: 0, count: 0 };
+  const runAiScout = async () => {
+    if (!steamId || scoutLoading) return;
+    setScoutLoading(true);
+    setScoutError(null);
+    try {
+      const res = await fetch(`/api/player/${encodeURIComponent(steamId)}/ai-report`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err?.error || 'Failed to generate AI scouting report');
       }
-      stats[mapName].matches++;
-      if (m.result === 'WIN') stats[mapName].wins++;
-      stats[mapName].kills += (m.kills || 0);
-      stats[mapName].deaths += (m.deaths || 0);
-      stats[mapName].adrSum += (m.adr || 0);
-      stats[mapName].hsSum += parseFloat(m.hs || '0');
-      stats[mapName].count++;
+      const data = await res.json();
+      setScoutReport(data);
+    } catch (e: any) {
+      setScoutError(e?.message || 'Unable to run AI Scouting Report right now.');
+    } finally {
+      setScoutLoading(false);
+    }
+  };
+
+  const handleSubmitCode = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!submitCode || isSubmitting || !steamId) return;
+    
+    const code = submitCode.trim();
+    if (!code.startsWith('CSGO-')) {
+       setImportMessage("Enter a share code starting with CSGO-.");
+       return;
+    }
+
+    setIsSubmitting(true);
+    setImportMessage('');
+    try {
+      const res = await fetch('/api/match/submit', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Idempotency-Key': createIdempotencyKey(),
+        },
+        body: JSON.stringify({ shareCode: code, steamId })
+      });
+      if (res.ok) {
+        setSubmitCode('');
+        setImportMessage('Match queued for analysis. Check its status in the history.');
+        invalidateApiCache(`/api/player/${encodeURIComponent(steamId)}`);
+        void fetchData(true, true);
+      } else {
+        const error = await res.json().catch(() => null);
+        setImportMessage(res.status === 401 || res.status === 403 ? 'Sign in with the Steam account that owns this profile.' : error?.error || 'Match submission failed. Please try again.');
+      }
+    } catch {
+      setImportMessage('Could not connect. Please try again.');
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleSync = async () => {
+    if (syncing || !steamId) return;
+    setSyncing(true);
+    const playerUrl = `/api/player/${encodeURIComponent(steamId)}`;
+    invalidateApiCache(playerUrl);
+    try {
+      const res = await fetch(`${playerUrl}/refresh`, { method: 'POST' });
+      if (!res.ok) {
+        const err = await res.json().catch(() => null);
+        throw new Error(err?.error || 'Could not refresh profile right now.');
+      }
+      navigate_toast.showToast({ message: 'Profile refresh queued', tone: 'info' });
+      // Refresh the page data after a short delay to let the sync start
+      setTimeout(() => {
+        invalidateApiCache(playerUrl);
+        fetchCachedJson<any>(playerUrl, { force: true, signal: AbortSignal.timeout(15000) })
+          .then(data => {
+            if (data && data.profile) {
+              setProfile(data.profile);
+              setUser(data.user);
+              setMatches(data.matches || []);
+              setEncounters(data.encounters || []);
+              setSocial(data.social || {});
+            }
+            setLoading(false);
+          })
+          .catch(err => {
+            console.error("[Profile] Sync refresh failed:", err);
+            setLoading(false);
+          });
+      }, 2000);
+    } catch (e: any) {
+      console.error("Sync error:", e);
+      navigate_toast.showToast({
+        message: e?.message || 'Could not refresh profile right now.',
+        tone: 'warn',
+      });
+    } finally {
+      setTimeout(() => setSyncing(false), 3000);
+    }
+  };
+
+  const fetchData = async (silent = false, force = false) => {
+    if (!steamId) return;
+    const playerUrl = `/api/player/${encodeURIComponent(steamId)}`;
+    const cached = !force ? getCachedJson<any>(playerUrl) : undefined;
+    if (cached && cached.profile) {
+      setProfile(cached.profile);
+      setUser(cached.user);
+      setMatches(cached.matches || []);
+      setEncounters(cached.encounters || []);
+      setSocial(cached.social || {});
+      if (!silent) setLoading(false);
+      return;
+    }
+    if (!silent) setLoading(true);
+    
+    try {
+      const data = await fetchCachedJson<any>(playerUrl, {
+        force,
+        signal: AbortSignal.timeout(15000),
+      });
+      if (data && data.profile) {
+        setProfile(data.profile);
+        setUser(data.user);
+        setMatches(data.matches || []);
+        setEncounters(data.encounters || []);
+        setSocial(data.social || {});
+      }
+    } catch (err) {
+      console.error("[Profile] Fetch failed:", err);
+    } finally {
+      if (!silent) setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!steamId || steamId === 'undefined' || steamId === 'null') {
+      setLoading(false);
+      return;
+    }
+    setEncounterPage(1);
+    setEncounterSearch('');
+    void fetchData();
+  }, [steamId]);
+
+  // Discover background imports even when this page has not seen a pending match yet.
+  const hasSyncingMatches = matches.some((m: any) => m.status === 'SYNCING');
+  useEffect(() => {
+    if (!steamId) return;
+    let stopped = false, refreshing = false;
+    let timer: ReturnType<typeof setTimeout>;
+    const refresh = async () => {
+      if (stopped || refreshing || document.visibilityState !== 'visible') return;
+      refreshing = true;
+      try { await fetchData(true, true); } finally { refreshing = false; }
+    };
+    const poll = async () => {
+      await refresh();
+      if (!stopped) timer = setTimeout(poll, hasSyncingMatches ? 10000 : 60000);
+    };
+    const onFocus = () => { void refresh(); };
+    timer = setTimeout(poll, hasSyncingMatches ? 10000 : 60000);
+    window.addEventListener('focus', onFocus);
+    document.addEventListener('visibilitychange', onFocus);
+    return () => { stopped = true; clearTimeout(timer); window.removeEventListener('focus', onFocus); document.removeEventListener('visibilitychange', onFocus); };
+  }, [hasSyncingMatches, steamId]);
+
+
+  const availableModes = [...new Set<string>(matches.flatMap(match => {
+    const mode = match.gameMode || match.game_mode;
+    return typeof mode === 'string' && mode.trim() ? [mode.trim().toLowerCase()] : [];
+  }))].sort();
+  const availableMaps = useMemo(() => {
+    const maps = new Set<string>();
+    matches.forEach(m => { if (m.map && !m.map.includes('Parsing') && m.result !== 'TBD') maps.add(m.map); });
+    return Array.from(maps).sort();
+  }, [matches]);
+
+  const filteredMatches = useMemo(() => {
+    return matches.filter((m: any) => {
+      if (matchFilter !== 'ALL' && m.result !== matchFilter) return false;
+      if (mapFilter !== 'ALL' && m.map !== mapFilter) return false;
+      if (modeFilter !== 'ALL' && String(m.gameMode || m.game_mode || '').trim().toLowerCase() !== modeFilter) return false;
+      return true;
     });
+  }, [matches, matchFilter, mapFilter, modeFilter]);
 
-    return Object.values(stats).map((s: any) => ({
-      name: s.name,
-      matches: s.matches,
-      wins: s.wins,
-      losses: s.matches - s.wins,
-      winRate: Math.round((s.wins / s.matches) * 100),
-      kd: (s.kills / (s.deaths || 1)).toFixed(2),
-      adr: (s.adrSum / s.count).toFixed(1),
-      hs: (s.hsSum / s.count).toFixed(1) + '%'
-    })).sort((a, b) => b.matches - a.matches).slice(0, 4);
-  }, [player?.matches]);
+  const internalMatches = useMemo(
+    () => matches.filter((m: any) => m.source === 'INTERNAL'),
+    [matches],
+  );
+  const analyzedMatches = internalMatches.length;
 
-  if (loading) return (
-     <div className="min-h-screen bg-background flex flex-col items-center justify-center">
-        <div className="w-12 h-12 border-2 border-transparent border-t-accent rounded-full animate-spin mb-4" />
-        <span className="text-xs text-muted uppercase tracking-widest font-mono">Accessing Forensic Database...</span>
-     </div>
+  const sampledMatches = useMemo(() => {
+    return filteredMatches
+      .filter((m: any) => m.source === 'INTERNAL')
+      .sort((left: any, right: any) => (right.time ?? 0) - (left.time ?? 0))
+      .slice(0, sampleWindow);
+  }, [filteredMatches, sampleWindow]);
+
+   const baseStats = user?.stats || {};
+   const stats = useMemo(() => {
+     // Apenas partidas com dados forenses reais
+     const validMatches = filteredMatches.filter((m: any) => 
+        m.source === 'INTERNAL' || (m.adr && Number(m.adr) > 0)
+     );
+     
+     // 1. Dados Recentes (Janela de 30) para o Dashboard
+     const targetMatches = validMatches.slice(0, 30);
+     
+     // 2. Acumulados Globais (Highlights e Core)
+     let totalK = 0, totalD = 0;
+     let sumAdr = 0, sumRating = 0, sumHs = 0, sumKast = 0;
+     let sumTtd = 0, sumReaction = 0, sumChp = 0, sumPreaim = 0;
+     let countAdr = 0, countRating = 0, countHs = 0, countKast = 0;
+     let countTtd = 0, countReaction = 0, countChp = 0, countPreaim = 0;
+     let totalWallbang = 0, totalSmoke = 0;
+     
+     let multiKills = { k3: 0, k4: 0, k5: 0 };
+     let clutches = { v1: 0, v2: 0, v3: 0, v4: 0, v5: 0 };
+     const mapData: Record<string, { wins: number, losses: number, ties: number, rating: number, count: number }> = {};
+     const weaponAgg: Record<string, { kills: number, headshots: number, damage: number }> = {};
+     let utilityDamage = 0, heDamage = 0, molotovDamage = 0, enemiesFlashed = 0, flashDuration = 0, utilityMatches = 0;
+
+     filteredMatches.forEach((m: any) => {
+        if (m.multiKills) {
+           multiKills.k3 += (m.multiKills.k3 || 0);
+           multiKills.k4 += (m.multiKills.k4 || 0);
+           multiKills.k5 += (m.multiKills.k5 || 0);
+        }
+        if (m.clutches) {
+           clutches.v1 += (m.clutches.v1 || 0);
+           clutches.v2 += (m.clutches.v2 || 0);
+           clutches.v3 += (m.clutches.v3 || 0);
+           clutches.v4 += (m.clutches.v4 || 0);
+           clutches.v5 += (m.clutches.v5 || 0);
+        } else if (m.v1Clutches) {
+           clutches.v1 += Number(m.v1Clutches);
+        }
+        totalWallbang += Number(m.wallbangKills || 0);
+        totalSmoke += Number(m.smokeKills || 0);
+
+        let matchHeDmg = 0;
+        let matchMoloDmg = 0;
+        if (m.weaponStats && typeof m.weaponStats === 'object') {
+          Object.entries(m.weaponStats).forEach(([rawName, ws]: [string, any]) => {
+            const name = rawName.replace(/^weapon_/, '');
+            if (!name || name === 'world' || name === 'worldent') return;
+            const kills = Number(ws?.kills || 0);
+            const headshots = Number(ws?.headshots || 0);
+            const damage = Number(ws?.damage || 0);
+            if (!weaponAgg[name]) weaponAgg[name] = { kills: 0, headshots: 0, damage: 0 };
+            weaponAgg[name].kills += kills;
+            weaponAgg[name].headshots += headshots;
+            weaponAgg[name].damage += damage;
+            if (name === 'hegrenade') matchHeDmg += damage;
+            if (name === 'inferno' || name === 'molotov' || name === 'incgrenade') matchMoloDmg += damage;
+          });
+        }
+        heDamage += matchHeDmg;
+        molotovDamage += matchMoloDmg;
+        if (m.utilityStats) {
+          utilityMatches++;
+          utilityDamage += Number(m.utilityStats.utilityDamage || (matchHeDmg + matchMoloDmg));
+          enemiesFlashed += Number(m.utilityStats.enemiesFlashed || 0);
+          flashDuration += Number(m.utilityStats.flashDuration || 0);
+        } else {
+          utilityDamage += (matchHeDmg + matchMoloDmg);
+        }
+
+        // Médias (Apenas de partidas válidas)
+        if (m.adr && Number(m.adr) > 0) { sumAdr += Number(m.adr); countAdr++; }
+        if (m.rating && Number(m.rating) > 0) { sumRating += Number(m.rating); countRating++; }
+        if (m.kast && Number(m.kast) > 0) { sumKast += Number(m.kast); countKast++; }
+        if (m.ttd && Number(m.ttd) > 0) { sumTtd += Number(m.ttd); countTtd++; }
+        if (m.reaction && Number(m.reaction) > 0) { sumReaction += Number(m.reaction); countReaction++; }
+        if (m.chp != null && Number.isFinite(Number(m.chp)) && Number(m.chp) >= 0) { sumChp += Number(m.chp); countChp++; }
+        if (m.preaim != null && Number.isFinite(Number(m.preaim)) && Number(m.preaim) >= 0) { sumPreaim += Number(m.preaim); countPreaim++; }
+        
+        const hsVal = typeof m.hs === 'string' ? parseFloat(m.hs.replace('%', '')) : Number(m.hsPercent || m.hs_percent || 0);
+        if (!isNaN(hsVal) && hsVal > 0) { sumHs += hsVal; countHs++; }
+
+        totalK += Number(m.kills || 0);
+        totalD += Number(m.deaths || 0);
+
+        // Map Stats
+        if (m.map && m.result !== 'TBD') {
+           if (!mapData[m.map]) mapData[m.map] = { wins: 0, losses: 0, ties: 0, rating: 0, count: 0 };
+           if (m.result === 'WIN') mapData[m.map].wins++;
+           else if (m.result === 'LOSS') mapData[m.map].losses++;
+           else if (m.result === 'TIE') mapData[m.map].ties++;
+           
+           if (m.source === 'INTERNAL' && typeof m.rating === 'number' && Number.isFinite(m.rating) && m.rating > 0) {
+              mapData[m.map].rating += m.rating;
+              mapData[m.map].count++;
+           }
+        }
+     });
+
+     // Recent stats specifically for the dashboard (first 30 valid)
+     let recentSumAdr = 0, recentSumKast = 0, recentSumRating = 0, recentCount = 0;
+     targetMatches.forEach(m => {
+        if (m.adr > 0) { recentSumAdr += m.adr; recentSumRating += m.rating; recentSumKast += m.kast; recentCount++; }
+     });
+
+     const hasAnyMk = multiKills.k3 + multiKills.k4 + multiKills.k5 > 0;
+     const hasAnyClutch = clutches.v1 + clutches.v2 + clutches.v3 + clutches.v4 + clutches.v5 > 0;
+     const confirmed = filteredMatches.filter(hasConfirmedResult);
+     const winsCount = confirmed.filter(m => m.result === 'WIN').length;
+     const lossesCount = confirmed.filter(m => m.result === 'LOSS').length;
+     const tiesCount = confirmed.filter(m => m.result === 'TIE').length;
+
+     return {
+        ...baseStats,
+        kd: totalD > 0 ? (totalK / totalD) : baseStats.kd,
+        adr: countAdr > 0 ? (sumAdr / countAdr) : (baseStats.adr || 0),
+        rating: countRating > 0 ? (sumRating / countRating) : (baseStats.rating || 0),
+        kast: countKast > 0 ? (sumKast / countKast) : (baseStats.kast || 0),
+        hsPercent: countHs > 0 ? (sumHs / countHs) : (baseStats.hsPercent || 0),
+        ttd: countTtd > 0 ? (sumTtd / countTtd) : null,
+        reaction: countReaction > 0 ? (sumReaction / countReaction) : null,
+        chp: countChp > 0 ? (sumChp / countChp) : null,
+        preaim: countPreaim > 0 ? (sumPreaim / countPreaim) : null,
+        wallbang: totalK > 0 && totalWallbang > 0 ? (totalWallbang / totalK) * 100 : (baseStats.wallbang || 0),
+        smoke: totalK > 0 && totalSmoke > 0 ? (totalSmoke / totalK) * 100 : (baseStats.smoke || 0),
+        
+        // Dados para o Dashboard (Janela de 30)
+        recent: {
+           adr: recentCount > 0 ? (recentSumAdr / recentCount) : 0,
+           rating: recentCount > 0 ? (recentSumRating / recentCount) : 0,
+           kast: recentCount > 0 ? (recentSumKast / recentCount) : 0,
+           count: targetMatches.length
+        },
+
+        multiKills: hasAnyMk ? multiKills : (baseStats.multiKills || multiKills),
+        clutches: hasAnyClutch ? clutches : (baseStats.clutches || clutches),
+        weapons: Object.entries(weaponAgg)
+          .filter(([, w]) => w.kills > 0 || w.damage > 0)
+          .map(([name, w]) => ({
+            name,
+            kills: w.kills,
+            headshots: w.headshots,
+            damage: w.damage,
+            hsPercent: w.kills > 0 ? Math.round((w.headshots / w.kills) * 100) : 0,
+            isUtility: ['hegrenade', 'inferno', 'molotov', 'incgrenade', 'flashbang', 'smokegrenade', 'decoy'].includes(name),
+          }))
+          .sort((a, b) => (b.kills - a.kills) || (b.damage - a.damage)),
+        utility: {
+          totalDamage: utilityDamage,
+          heDamage,
+          molotovDamage,
+          enemiesFlashed,
+          flashDuration: Math.round(flashDuration * 10) / 10,
+          avgDamage: validMatches.length > 0 ? Math.round(utilityDamage / validMatches.length) : 0,
+          hasFlashTelemetry: utilityMatches > 0,
+        },
+        totalMatches: filteredMatches.length,
+        totalWins: winsCount,
+        totalLosses: lossesCount,
+        totalTies: tiesCount,
+        winRate: confirmed.length > 0 ? (winsCount / confirmed.length) * 100 : null,
+        recentForm: confirmed.slice(0, 10).map((m: any) => m.result === 'WIN' ? 1 : m.result === 'TIE' ? 2 : 0),
+        mapStats: Object.entries(mapData).map(([map, d]) => ({
+           map,
+           wins: d.wins,
+           losses: d.losses,
+           ties: d.ties,
+           ratingCount: d.count,
+           avgRating: d.count > 0 ? d.rating / d.count : 0
+        })).sort((a,b) => b.avgRating - a.avgRating)
+     };
+   }, [filteredMatches, baseStats]);
+
+  const trustSampleCount = useMemo(() => Math.max(...profileMetrics.slice(0, 4)
+    .map(metric => profileMetricEntries(matches, metric).length)), [matches]);
+  const avatarRating = useMemo(() => {
+    const metric = profileMetrics.find(metric => metric.label === 'Rating');
+    return metric ? profileAverage(profileMetricEntries(filteredMatches, metric).map(entry => entry.value)) : null;
+  }, [filteredMatches]);
+
+  const flagSummary = useMemo(
+    () =>
+      evaluatePlayerFlags({
+        accountStatus: user?.forensic?.accountStatus,
+        vacBanned: Boolean(user?.forensic?.vacBanned ?? profile?.vacBanned),
+        gameBans: Number(user?.forensic?.gameBans ?? profile?.gameBans ?? 0),
+        economyBan: user?.forensic?.economyBan ?? profile?.economyBan,
+        faceitBans: user?.forensic?.faceitBans,
+        steamLevel: profile?.player_level ?? null,
+        isRegistered: Boolean(user?.isRegistered),
+        statisticalSample: trustSampleCount,
+        analyzedMatches,
+        reviewReport: user?.forensic?.reviewSignals,
+        averages: {
+          ttd: stats.ttd,
+          reaction: stats.reaction,
+          preaim: stats.preaim,
+          wallbangPct: stats.wallbang,
+          smokePct: stats.smoke,
+        },
+        behavioralAnomalies: social?.behavioral?.anomalies ?? user?.forensic?.behavioralAnomalies,
+        avgTeamDamage: Number(user?.stats?.avgTeamDamage ?? stats.avgTeamDamage ?? 0),
+        toxicMessagesTotal: Number(user?.stats?.toxicMessagesTotal ?? stats.toxicMessagesTotal ?? 0),
+      }),
+    [
+      user?.forensic?.accountStatus,
+      user?.forensic?.vacBanned,
+      user?.forensic?.gameBans,
+      user?.forensic?.economyBan,
+      user?.forensic?.faceitBans,
+      user?.forensic?.reviewSignals,
+      user?.forensic?.behavioralAnomalies,
+      user?.isRegistered,
+      user?.stats?.avgTeamDamage,
+      user?.stats?.toxicMessagesTotal,
+      profile?.vacBanned,
+      profile?.gameBans,
+      profile?.economyBan,
+      profile?.player_level,
+      trustSampleCount,
+      analyzedMatches,
+      stats.ttd,
+      stats.reaction,
+      stats.preaim,
+      stats.wallbang,
+      stats.smoke,
+      stats.avgTeamDamage,
+      stats.toxicMessagesTotal,
+      social?.behavioral?.anomalies,
+    ],
   );
 
-  if (!player) return <div className="min-h-screen bg-background flex items-center justify-center text-muted text-xl tracking-widest uppercase font-display">Identity Not Found</div>;
+  const heroKpis = useMemo(() => {
+    const readMetric = (label: string) => {
+      const metric = profileMetrics.find(item => item.label === label);
+      if (!metric) return { value: null, count: 0 };
+      const values = profileMetricEntries(filteredMatches, metric).map(entry => entry.value);
+      return { value: profileAverage(values), count: values.length };
+    };
+    return {
+      kd: readMetric('K/D ratio'),
+      adr: readMetric('ADR'),
+      kast: readMetric('KAST'),
+    };
+  }, [filteredMatches]);
 
-  const trustScore = player.reputation?.score || 100;
-  const detailed = player.detailedStats || {};
-  const stats = player.stats || {};
+  useEffect(() => {
+    if (!profile?.steamid || !profile?.personaname) return;
+    const gameInfo = profile?.gameextrainfo;
+    const persona = Number(profile?.personastate ?? 0);
+    const faceitObj = profile?.faceit ?? user?.faceit;
+    const faceitElo = Number(faceitObj?.elo ?? 0) || null;
+    const faceitLevel = Number(faceitObj?.level ?? 0) || null;
+    const premierRaw = Number(user?.premierRating ?? user?.stats?.premier ?? 0);
+    const premier = premierRaw > 100 ? premierRaw : null;
+    saveRecentSearch({
+      steamId: String(profile.steamid),
+      name: String(profile.personaname),
+      avatar: profile.avatarfull || profile.avatar || null,
+      status: gameInfo ? `Playing ${gameInfo}` : persona > 0 ? 'Online' : 'Offline',
+      statusTone: gameInfo ? 'ingame' : persona > 0 ? 'online' : 'offline',
+      premierRating: premier,
+      faceitElo,
+      faceitLevel,
+      registered: Boolean(user?.isRegistered),
+    });
+  }, [profile?.steamid, profile?.personaname, profile?.avatarfull, profile?.gameextrainfo, profile?.personastate, profile?.faceit, user?.premierRating, user?.stats?.premier, user?.faceit, user?.isRegistered]);
+
+  if (loading) return <PageSkeleton kind="player" />;
+  if (!profile) return <LoadError title="Player profile unavailable" onRetry={() => void fetchData(false, true)} />;
+
+  const isRegistered = Boolean(user?.isRegistered);
+  const accountStatus = user?.forensic?.accountStatus;
+  const playerId = String(profile.steamid);
+  const compareHref = `/compare?a=${encodeURIComponent(playerId)}`;
+  const currentVote = vote?.steamId === playerId ? vote : undefined;
+  const trust = currentVote?.trust ?? social?.trust;
+
+  async function submitTrustVote(type: 'POSITIVE' | 'NEGATIVE', matchId?: string, tags?: string[]) {
+    if (currentVote?.pending) return;
+    const prevTrust = trust;
+    // #2 Optimistic update: reflect the vote immediately before network round-trip
+    const optimisticTotal = (prevTrust?.total ?? 0) + 1;
+    const optimisticPositive = (prevTrust?.positive ?? 0) + (type === 'POSITIVE' ? 1 : 0);
+    const optimisticScore = Math.round(((optimisticPositive + 3) / (optimisticTotal + 6)) * 100);
+    setVote({
+      steamId: playerId,
+      pending: true,
+      trust: { score: optimisticScore, positive: optimisticPositive, total: optimisticTotal },
+    });
+    try {
+      const response = await fetch('/api/player/' + encodeURIComponent(playerId) + '/vote', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Idempotency-Key': createIdempotencyKey(),
+        },
+        body: JSON.stringify({ type, matchId, tags }),
+      });
+      const payload = await response.json().catch(() => null);
+      if (!response.ok) throw new Error(response.status === 401 ? 'Sign in with Steam to vote.' : payload?.error || 'Unable to save your vote.');
+      setVote({ steamId: playerId, trust: payload.trust, message: 'Vote recorded.' });
+      navigate_toast.showToast({
+        message: type === 'POSITIVE' ? '+REP recorded' : '-REP recorded',
+        tone: 'good',
+      });
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : 'Unable to save your vote.';
+      setVote({ steamId: playerId, trust: prevTrust, message: msg });
+      navigate_toast.showToast({ message: msg, tone: 'warn' });
+    }
+  }
+
+  // Last seen from most recent match
+  const lastSeenTime = filteredMatches.length > 0 ? new Date((filteredMatches[0]?.time || 0) * 1000) : null;
+  const lastSeenText = lastSeenTime ? getRelativeTime(lastSeenTime) : 'Unknown';
+  const bannerMap = matches.find(match => getMapImage(match.map))?.map;
+  const bannerImage = bannerMap ? getMapImage(bannerMap) : undefined;
+  const outcomeCount = stats.totalWins + stats.totalLosses + stats.totalTies;
+
+  const mapSkillRatings = user?.msrByMap?.length > 0 && (
+      <section aria-label="Map skill ratings" className="rated-glow-card rounded-xl border border-[var(--rg-border)] bg-[var(--rg-surface)] p-4">
+        <div className="mb-3">
+          <span className="font-mono text-[11px] font-semibold tracking-wider text-[var(--rg-text-3)] uppercase">Skill Breakdown</span>
+          <h2 className="text-base font-bold text-[var(--rg-text)]" title="Estimated per-map skill rating based on performance across analyzed matches">Per-Map Skill Rating (MSR)</h2>
+        </div>
+        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+          {user.msrByMap.map((item: any) => (
+            <div key={item.map} className="flex items-center justify-between rounded-lg border border-[var(--rg-border)] bg-[var(--rg-bg)]/60 px-3.5 py-2.5">
+              <div>
+                <span className="block text-sm font-semibold text-[var(--rg-text)]">{mapName(item.map)}</span>
+                <span className="font-mono text-[11px] text-[var(--rg-text-3)] tabular-nums">{item.matchCount} matches</span>
+              </div>
+              <span className="font-display text-xl font-black text-[var(--rg-accent)] tabular-nums">{item.matchCount >= MIN_PROFILE_MATCHES && Number.isFinite(item.msr) ? Math.round(item.msr) : profileSampleLabel(item.matchCount ?? 0)}</span>
+            </div>
+          ))}
+        </div>
+      </section>
+  );
 
   return (
-    <div className="min-h-screen bg-background text-text font-sans selection:bg-accent/20 selection:text-white pb-20 pt-8 forensic-grid">
-      <div className="max-w-[1400px] mx-auto px-4 lg:px-6">
-         
-         <div className="flex flex-col xl:flex-row gap-6 items-start">
-            
-            {/* SIDEBAR - Identity Dossier */}
-            <aside className="w-full xl:w-[320px] flex-shrink-0 flex flex-col gap-4">
-               <div className="glass-heavy rounded-xl p-6 flex flex-col items-center relative overflow-hidden">
-                  <div className="scanline" />
-                  
-                  <div className="text-center mb-6 z-10 w-full">
-                     <div className="flex flex-col items-center justify-center gap-1 mb-6">
-                        <div className="flex items-center gap-2">
-                           <img src="/src/assets/badge-user.svg" className="h-6 w-auto mb-2" alt="Rated Badge" />
-                           <h1 className="text-xl font-display font-black tracking-wider truncate max-w-[180px] uppercase">{player.name}</h1>
-                        </div>
-                        <div className="text-[10px] text-muted uppercase font-bold tracking-widest flex items-center gap-2">
-                           <span>Joined: {getJoinDate(player.timeCreated)}</span>
-                           <span className="w-1 h-1 rounded-full bg-white/10" />
-                           <span className="text-accent/60">{getAccountAge(player.timeCreated)}</span>
-                        </div>
-                        <div className="text-[10px] text-[#00bcd4] font-black uppercase tracking-[0.2em] mt-1 pulse-opacity">Network Online</div>
-                     </div>
+    <div className="bg-transparent min-h-screen text-white pb-40">
+      
+      <div className="profile-shell">
+        <header className="profile-banner profile-banner-map relative">
+          {bannerImage && (
+            <img
+              src={bannerImage}
+              alt=""
+              decoding="async"
+              className="profile-banner-art"
+            />
+          )}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 -z-10"
+            style={{
+              background:
+                'radial-gradient(ellipse 55% 85% at 0% 0%, color-mix(in srgb, var(--rg-accent) 11%, transparent), transparent 65%), linear-gradient(95deg, color-mix(in srgb, var(--rg-n-950) 94%, transparent) 12%, color-mix(in srgb, var(--rg-n-900) 80%, transparent) 52%, color-mix(in srgb, var(--rg-n-950) 68%, transparent) 100%), linear-gradient(0deg, color-mix(in srgb, var(--rg-n-950) 90%, transparent) 0%, transparent 62%)',
+            }}
+          />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-accent/65 via-accent/20 to-transparent"
+          />
+
+          <div className="relative z-10 flex w-full flex-col gap-5 sm:p-1.5">
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div className="flex min-w-0 items-center gap-4">
+                <div className="shrink-0 rounded-xl p-0.5 ring-1 ring-white/15 bg-[color-mix(in_srgb,var(--rg-n-950)_70%,transparent)]">
+                  <AvatarWithBadge src={profile.avatarfull} name={profile.personaname} registered={isRegistered} rating={avatarRating ?? undefined} size={72} />
+                </div>
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <h1 className="break-words font-sans text-2xl font-bold tracking-tight normal-case text-white sm:text-3xl">{profile.personaname}</h1>
+                    {isRegistered && <MemberBadge memberSince={user?.createdAt || user?.created_at} />}
+                  </div>
+                  <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-[var(--rg-text-2)]">
+                    <span className="inline-flex items-center gap-1.5 font-medium text-white/90">
+                      {isRegistered && <span className="rated-live-dot text-success" aria-hidden="true" />}
+                      {isRegistered ? 'Tracking active' : 'Public profile'}
+                    </span>
+                    <span aria-hidden="true" className="text-white/25">·</span>
+                    <span className="font-mono text-[11px] tabular-nums">Steam lvl {profile.player_level || 0}</span>
+                    {matches.length > 0 && (
+                      <>
+                        <span aria-hidden="true" className="text-white/25">·</span>
+                        <span className="font-mono text-[11px]">Last match {lastSeenText.toLowerCase()}</span>
+                      </>
+                    )}
+                    {bannerMap && (
+                      <>
+                        <span aria-hidden="true" className="hidden text-white/25 sm:inline">·</span>
+                        <span className="hidden items-center gap-1 font-mono text-[11px] capitalize text-white/75 sm:inline-flex">
+                          <MapPin size={12} className="text-accent" aria-hidden="true" />
+                          {mapName(bannerMap)}
+                        </span>
+                      </>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex shrink-0 flex-wrap items-center gap-2">
+                {user?.premierRating > 0 && <RatingBadge rating={user.premierRating} />}
+                <button
+                  type="button"
+                  onClick={async () => {
+                    try {
+                      const mode = await exportProfileShareCard({
+                        name: profile.name || steamId || 'Player',
+                        steamId: String(steamId || ''),
+                        premierRating: user?.premierRating || null,
+                        faceitLevel: profile?.faceit?.level ?? null,
+                        faceitElo: profile?.faceit?.elo ?? null,
+                        kd: heroKpis.kd.value,
+                        adr: heroKpis.adr.value,
+                        hsPercent: (() => {
+                          const vals = matches
+                            .map((m: any) => Number(m?.hsPercent ?? m?.hs_percent))
+                            .filter((v: number) => Number.isFinite(v) && v >= 0);
+                          return vals.length > 0 ? vals.reduce((a: number, b: number) => a + b, 0) / vals.length : null;
+                        })(),
+                        winRate: outcomeCount > 0 ? (100 * stats.totalWins) / outcomeCount : null,
+                        kast: heroKpis.kast.value,
+                        wins: stats.totalWins,
+                        losses: stats.totalLosses,
+                        matchesCount: matches.length,
+                        topMap: bannerMap ? mapName(bannerMap) : null,
+                        mapImageUrl: bannerImage || null,
+                        recentForm: matches
+                          .filter((m: any) => m?.result === 'WIN' || m?.result === 'LOSS' || m?.result === 'TIE')
+                          .slice(0, 5)
+                          .map((m: any) => (m.result === 'WIN' ? 'W' : m.result === 'LOSS' ? 'L' : 'T')),
+                      });
+                      navigate_toast.showToast({
+                        message: mode === 'copied' ? 'Share Card copied — paste into Discord!' : 'Share Card PNG downloaded!',
+                        tone: 'good',
+                      });
+                    } catch {
+                      navigate_toast.showToast({ message: 'Could not export Share Card.', tone: 'warn' });
+                    }
+                  }}
+                  className="inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-lg border border-[var(--rg-border)] bg-[var(--rg-surface)]/80 px-3 font-mono text-xs font-semibold text-[var(--rg-text)] transition-[border-color,color,background-color] duration-150 ease-out hover:border-[var(--rg-accent)]/50 hover:text-[var(--rg-accent)] focus-visible:outline-2 focus-visible:outline-[var(--rg-accent)]"
+                >
+                  <Share2 size={14} aria-hidden="true" />
+                  Share
+                </button>
+                <Link
+                  to={compareHref}
+                  className="inline-flex h-10 items-center gap-1.5 rounded-lg border border-[var(--rg-border)] bg-[var(--rg-surface)]/80 px-3 font-mono text-xs font-semibold text-[var(--rg-text)] transition-[border-color,color,background-color] duration-150 ease-out hover:border-[var(--rg-accent)]/50 hover:text-[var(--rg-accent)] focus-visible:outline-2 focus-visible:outline-[var(--rg-accent)]"
+                >
+                  <GitCompareArrows size={14} aria-hidden="true" />
+                  Compare
+                </Link>
+                <Action label="Refresh profile" onClick={handleSync} isLoading={syncing} icon={<RefreshCw size={15}/>} variant="secondary"/>
+              </div>
+            </div>
+
+            <dl
+              aria-label="Headline player statistics"
+              className="grid grid-cols-2 gap-2.5 border-t border-white/10 pt-4 sm:grid-cols-5"
+            >
+              <div className="rounded-lg border border-white/10 bg-[color-mix(in_srgb,var(--rg-n-950)_74%,transparent)] px-3.5 py-2.5 backdrop-blur-sm transition-[border-color,background-color] duration-150 ease-out hover:border-accent/35">
+                <dt className="font-mono text-[11px] font-semibold uppercase tracking-wider text-muted">Premier</dt>
+                <dd
+                  className="mt-1 font-display text-2xl font-black leading-none tabular-nums text-white"
+                  style={user?.premierRating > 0 ? { color: getPremierColor(user.premierRating) } : undefined}
+                >
+                  {user?.premierRating > 0 ? user.premierRating.toLocaleString() : '—'}
+                </dd>
+                <p className="mt-1 font-mono text-[11px] text-[var(--rg-text-2)]">
+                  {user?.premierRating > 0 ? 'CS2 Season rating' : 'No Premier rating'}
+                </p>
+              </div>
+
+              <div className="rounded-lg border border-white/10 bg-[color-mix(in_srgb,var(--rg-n-950)_74%,transparent)] px-3.5 py-2.5 backdrop-blur-sm transition-[border-color,background-color] duration-150 ease-out hover:border-accent/35">
+                <dt className="font-mono text-[11px] font-semibold uppercase tracking-wider text-muted">Win rate</dt>
+                <dd className={cn(
+                  'mt-1 font-display text-2xl font-black leading-none tabular-nums',
+                  outcomeCount < MIN_PROFILE_MATCHES
+                    ? 'text-white'
+                    : (stats.totalWins / outcomeCount) >= 0.5
+                      ? 'text-success'
+                      : 'text-danger'
+                )}>
+                  {outcomeCount < MIN_PROFILE_MATCHES
+                    ? '—'
+                    : `${(stats.totalWins / outcomeCount) >= 0.5 ? '▲ ' : '▼ '}${((100 * stats.totalWins) / outcomeCount).toFixed(0)}%`}
+                </dd>
+                <p className="mt-1 font-mono text-[11px] tabular-nums text-[var(--rg-text-2)]">
+                  {outcomeCount < MIN_PROFILE_MATCHES
+                    ? `${outcomeCount}/${MIN_PROFILE_MATCHES} matches`
+                    : `${stats.totalWins}W · ${stats.totalLosses}L${stats.totalTies > 0 ? ` · ${stats.totalTies}D` : ''}`}
+                </p>
+              </div>
+
+              <div className="rounded-lg border border-white/10 bg-[color-mix(in_srgb,var(--rg-n-950)_74%,transparent)] px-3.5 py-2.5 backdrop-blur-sm transition-[border-color,background-color] duration-150 ease-out hover:border-accent/35">
+                <dt className="font-mono text-[11px] font-semibold uppercase tracking-wider text-muted">K/D</dt>
+                <dd className="mt-1 font-display text-2xl font-black leading-none tabular-nums text-white">
+                  {heroKpis.kd.value !== null ? heroKpis.kd.value.toFixed(2) : '—'}
+                </dd>
+                <p className="mt-1 font-mono text-[11px] tabular-nums text-[var(--rg-text-2)]">
+                  {heroKpis.kd.value !== null ? `${heroKpis.kd.count} verified` : `${heroKpis.kd.count}/${MIN_PROFILE_MATCHES} matches`}
+                </p>
+              </div>
+
+              <div className="rounded-lg border border-white/10 bg-[color-mix(in_srgb,var(--rg-n-950)_74%,transparent)] px-3.5 py-2.5 backdrop-blur-sm transition-[border-color,background-color] duration-150 ease-out hover:border-accent/35">
+                <dt className="font-mono text-[11px] font-semibold uppercase tracking-wider text-muted">ADR</dt>
+                <dd className="mt-1 font-display text-2xl font-black leading-none tabular-nums text-white">
+                  {heroKpis.adr.value !== null ? heroKpis.adr.value.toFixed(1) : '—'}
+                </dd>
+                <p className="mt-1 font-mono text-[11px] tabular-nums text-[var(--rg-text-2)]">
+                  {heroKpis.adr.value !== null ? 'Dmg / round' : `${heroKpis.adr.count}/${MIN_PROFILE_MATCHES} matches`}
+                </p>
+              </div>
+
+              <div className="col-span-2 rounded-lg border border-white/10 bg-[color-mix(in_srgb,var(--rg-n-950)_74%,transparent)] px-3.5 py-2.5 backdrop-blur-sm transition-[border-color,background-color] duration-150 ease-out hover:border-accent/35 sm:col-span-1">
+                <dt className="font-mono text-[11px] font-semibold uppercase tracking-wider text-muted">KAST</dt>
+                <dd className="mt-1 font-display text-2xl font-black leading-none tabular-nums text-white">
+                  {heroKpis.kast.value !== null ? `${heroKpis.kast.value.toFixed(1)}%` : '—'}
+                </dd>
+                <p className="mt-1 font-mono text-[11px] tabular-nums text-[var(--rg-text-2)]">
+                  {heroKpis.kast.value !== null ? 'Round impact' : `${heroKpis.kast.count}/${MIN_PROFILE_MATCHES} matches`}
+                </p>
+              </div>
+            </dl>
+          </div>
+        </header>
+
+        <SectionTabs label="Player sections" value={activeTab} onChange={setActiveTab}
+          items={['Overview','Matches','Inventory','Community'].map(label=>({value:label.toUpperCase(),label}))}/>
+      </div>
+
+      <div className="mx-auto mt-5 max-w-[1320px] px-3 sm:px-6">
+        <AnimatePresence mode="wait" initial={false}>
+          
+          {activeTab === 'OVERVIEW' && (
+             <motion.div key="OVERVIEW" {...panelMotion} className="profile-overview min-w-0 space-y-4">
+                {/* ── UNIFIED TRUST + STATS OVERVIEW + ANOMALIES FRAME ── */}
+                <div className="rated-glow-card relative grid min-w-0 grid-cols-1 overflow-hidden rounded-xl border border-white/10 bg-[var(--rg-surface)] lg:grid-cols-12 lg:divide-x lg:divide-white/10">
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-x-0 top-0 z-10 h-[2px]"
+                    style={{
+                      background:
+                        'linear-gradient(90deg, var(--rg-accent) 0%, color-mix(in srgb, var(--rg-accent) 45%, var(--rg-series-2)) 42%, transparent 100%)',
+                    }}
+                  />
+                  {/* Left Rail */}
+                  <div className="min-w-0 lg:col-span-4 xl:col-span-3">
+                    <ProfileTrust
+                      accountStatus={accountStatus}
+                      total={matches.length}
+                      statisticalSample={trustSampleCount}
+                      analyzed={analyzedMatches}
+                      reviewReport={user?.forensic?.reviewSignals}
+                      flagSummary={flagSummary}
+                    />
                   </div>
 
-                  <div className="relative mb-6 z-10 w-full flex justify-center">
-                     <div className="relative inline-block">
-                        <img src={player.avatar || 'https://api.dicebear.com/7.x/avataaars/svg?seed=fallback'} className="w-32 h-32 object-cover rounded-lg border border-white/10 shadow-xl" alt="Avatar" />
-                        <div className="absolute -bottom-1 -right-1 w-4 h-4 rounded-full bg-[#00bcd4] border-2 border-surface" />
-                     </div>
-                     <div className="absolute -top-3 -right-2 w-10 h-10 rounded-full border-2 border-accent/40 flex items-center justify-center shadow-lg overflow-hidden bg-surface glass">
-                        <Trophy className="w-6 h-6 text-accent" />
-                     </div>
-                  </div>
+                  {/* Main Column */}
+                  <div className="flex min-w-0 flex-col lg:col-span-8 xl:col-span-9">
+                    <MechanicsOverview
+                      matches={filteredMatches}
+                      compareTo={compareHref}
+                      sampleWindow={sampleWindow}
+                      onSampleWindowChange={setSampleWindow}
+                    />
 
-                  {/* External Links */}
-                  <div className="flex items-center justify-center gap-2 w-full mb-6 z-10">
-                     {[
-                        { icon: User, url: player.trackers?.steam, tip: 'Steam' },
-                        { icon: Target, url: player.trackers?.csstats, tip: 'CSStats', color: 'text-blue-400' },
-                        { icon: ActivitySquare, url: player.trackers?.leetify, tip: 'Leetify', color: 'text-red-500' },
-                        { icon: Shield, url: player.trackers?.faceit, tip: 'FACEIT', color: 'text-orange-500' }
-                     ].map((link, i) => (
-                        <a key={i} href={link.url} target="_blank" rel="noreferrer" className="w-9 h-9 rounded bg-white/5 border border-white/5 flex items-center justify-center hover:bg-accent/10 hover:border-accent/40 transition-all group">
-                           <link.icon className={cn("w-4 h-4 transition-colors", link.color || "text-text", "group-hover:text-accent")} />
-                        </a>
-                     ))}
-                  </div>
+                    <ReviewSignals
+                      report={user?.forensic?.reviewSignals}
+                      accountStatus={accountStatus}
+                      flagSummary={flagSummary}
+                    />
 
-                  <div className="grid grid-cols-2 gap-3 w-full mb-6 z-10">
-                     <div className="bg-white/5 rounded-lg p-3 text-center border border-white/5 flex flex-col">
-                        <span className="text-[9px] text-muted uppercase font-black tracking-widest mb-1">Playtime</span>
-                        <span className="text-sm font-mono font-bold text-accent">{stats.hours || 0}h</span>
-                     </div>
-                     <div className="bg-white/5 rounded-lg p-3 text-center border border-white/5 flex flex-col">
-                        <span className="text-[9px] text-muted uppercase font-black tracking-widest mb-1">Stock Portfolio</span>
-                        <span className="text-sm font-mono font-bold text-accent">{player.inventoryValue || '$0'}</span>
-                     </div>
+                    <TrustContextBar
+                      premierRating={user?.premierRating}
+                      wingmanRank={profile?.wingmanRank}
+                      perMapRanks={user?.perMapRanks ?? profile?.perMapRanks}
+                      faceit={profile?.faceit}
+                      matches={internalMatches}
+                      encounters={encounters}
+                      steamLevel={profile?.player_level ?? null}
+                      cs2Hours={profile?.cs2Hours ?? profile?.cs2_hours ?? null}
+                      accountStatus={accountStatus}
+                      isRegistered={isRegistered}
+                    />
                   </div>
+                </div>
 
-                  {/* Ranks */}
-                  <div className="flex gap-2 w-full mb-6 z-10 h-12">
-                     <div className="flex-1 bg-white/5 rounded flex flex-col items-center justify-center relative overflow-hidden border border-white/5 shadow-inner">
-                        <div className="absolute left-0 bottom-0 top-0 w-3 bg-blue-600 skew-x-[-20deg] origin-bottom -ml-1 border-r border-background" />
-                        <span className="text-[10px] text-muted uppercase font-black tracking-widest relative z-10">Premier Ranking</span>
-                        <span className="text-xl font-display font-black text-white relative z-10">{player.premierRating > 0 ? player.premierRating.toLocaleString() : '---'}</span>
-                        {player.worldRank > 0 && (
-                           <span className="text-[7px] font-black text-blue-400/40 uppercase tracking-tighter mt-0.5">#{player.worldRank.toLocaleString()} GLOBAL</span>
-                        )}
-                     </div>
-                     <div className="flex-1 bg-white/5 rounded flex items-center justify-center border border-white/5 gap-2 shadow-inner">
-                        <div className="w-3.5 h-3.5 rounded-full bg-accent shadow-[0_0_8px_var(--color-accent-glow)]" />
-                        <span className="font-display text-xl text-accent">{player.faceit?.level || 1}</span>
-                     </div>
+                {/* ── RANKS & PREMIER PROGRESSION ── */}
+                <div className="grid min-w-0 grid-cols-1 items-stretch gap-4 lg:grid-cols-12">
+                  <div className="min-w-0 lg:col-span-4">
+                    <RanksTableCard
+                      steamId={String(profile.steamid)}
+                      premierRating={user?.premierRating}
+                      wingmanRank={profile?.wingmanRank}
+                      faceit={profile?.faceit}
+                      matches={internalMatches}
+                      perMapRanks={user?.perMapRanks ?? profile?.perMapRanks}
+                      mapWinLoss={user?.stats?.mapWinLoss}
+                    />
                   </div>
+                  <div className="min-w-0 lg:col-span-8">
+                    <PremierProgress matches={filteredMatches} currentRating={user?.premierRating} from={historyPath} />
+                  </div>
+                </div>
 
-                  {/* Auth Code Section - Only for own profile */}
-                  {isLoggedIn && me.steam_id === player?.steam_id && (
-                    <div className="w-full mb-6 z-10">
-                       <button 
-                          onClick={() => {
-                            const code = prompt("Enter your Steam Match Auth Code to unlock all ratings:");
-                            if (code) {
-                              fetch(`/api/player/${player.steam_id}/auth`, {
-                                method: 'POST',
-                                headers: { 'Content-Type': 'application/json' },
-                                body: JSON.stringify({ authCode: code })
-                              }).then(() => window.location.reload());
+                {/* ── ACCOUNT, ACTIVITY & COMMUNITY REVIEW ── */}
+                <div className="grid min-w-0 grid-cols-1 items-stretch gap-4 lg:grid-cols-12">
+                  <div className="min-w-0 lg:col-span-5">
+                    <AccountCard
+                      profile={profile}
+                      commends={
+                        social
+                          ? {
+                              friendly: social.commends_friendly,
+                              teacher: social.commends_teacher,
+                              leader: social.commends_leader,
                             }
+                          : null
+                      }
+                    />
+                  </div>
+                  <div className="min-w-0 lg:col-span-4">
+                    <ActivityHeatmap matches={internalMatches} />
+                  </div>
+                  <div className="min-w-0 lg:col-span-3">
+                    {/* Compact Player Review (-REP / +REP) */}
+                    <section
+                      aria-label="Player review"
+                      className="flex h-full flex-col justify-between rounded-xl border border-[var(--rg-border)] bg-[var(--rg-surface)] p-4"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <h2 className="font-mono text-[11px] font-bold uppercase tracking-wider text-[var(--rg-text-2)]">
+                          Player Review
+                        </h2>
+                        <span className="font-mono text-[11px] tabular-nums text-[var(--rg-text-3)]">
+                          {trust?.total ? `${trust.score}% · ${trust.positive}/${trust.total}` : 'No votes yet'}
+                        </span>
+                      </div>
+                      <p className="mt-2 text-xs text-[var(--rg-text-2)]">
+                        Community feedback from Rated players who shared lobbies with this account.
+                      </p>
+                      <div className="mt-3 grid grid-cols-2 gap-2">
+                        <button
+                          type="button"
+                          disabled={currentVote?.pending}
+                          onClick={() => setReviewModal('NEGATIVE')}
+                          className="inline-flex h-9 cursor-pointer items-center justify-center gap-1.5 rounded-lg border font-mono text-xs font-bold uppercase tracking-wider transition-[background-color,border-color,transform] duration-150 ease-out active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-[var(--rg-accent)]"
+                          style={{
+                            borderColor: 'color-mix(in srgb, var(--rg-bad) 38%, transparent)',
+                            backgroundColor: 'color-mix(in srgb, var(--rg-bad) 10%, transparent)',
+                            color: 'var(--rg-bad)',
                           }}
-                          className="w-full py-3 bg-white/5 border border-white/10 rounded-lg text-[10px] uppercase font-black tracking-widest flex items-center justify-center gap-2 hover:bg-white/10 transition-all text-muted hover:text-white"
-                       >
-                          <Settings className="w-3 h-3" />
-                          Update My Match Auth Code
-                       </button>
-                       {player.auth_code && (
-                          <div className="mt-2 text-[9px] text-accent/60 uppercase font-bold text-center tracking-tighter">
-                             ✓ Auth Code Active
-                          </div>
-                       )}
+                        >
+                          <ThumbsDown size={13} aria-hidden="true" />
+                          -REP
+                        </button>
+                        <button
+                          type="button"
+                          disabled={currentVote?.pending}
+                          onClick={() => setReviewModal('POSITIVE')}
+                          className="inline-flex h-9 cursor-pointer items-center justify-center gap-1.5 rounded-lg border font-mono text-xs font-bold uppercase tracking-wider transition-[background-color,border-color,transform] duration-150 ease-out active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-[var(--rg-accent)]"
+                          style={{
+                            borderColor: 'color-mix(in srgb, var(--rg-good) 38%, transparent)',
+                            backgroundColor: 'color-mix(in srgb, var(--rg-good) 10%, transparent)',
+                            color: 'var(--rg-good)',
+                          }}
+                        >
+                          <ThumbsUp size={13} aria-hidden="true" />
+                          +REP
+                        </button>
+                      </div>
+                      {currentVote?.message && (
+                        <p role="status" className="mt-2 font-mono text-[11px] text-[var(--rg-text-2)]">
+                          {currentVote.message}
+                        </p>
+                      )}
+                    </section>
+                    <PlayerReviewModal
+                      open={reviewModal !== null}
+                      initialType={reviewModal ?? 'POSITIVE'}
+                      playerName={profile.personaname || playerId}
+                      sharedTeammateMatches={internalMatches.filter((m: any) =>
+                        Array.isArray(social?.viewerTeammateMatchIds) &&
+                        social.viewerTeammateMatchIds.includes(String(m.id))
+                      )}
+                      isAuthenticated={Boolean(social?.viewerSteamId)}
+                      isOwnProfile={Boolean(social?.viewerSteamId && String(social.viewerSteamId) === playerId)}
+                      pending={currentVote?.pending}
+                      onClose={() => setReviewModal(null)}
+                      onSubmit={({ type, matchId, tags }) => submitTrustVote(type, matchId, tags)}
+                    />
+                  </div>
+                </div>
+
+                {/* ── CAREER COMBAT BREAKDOWN ── */}
+                <CareerCombatBreakdown
+                  matches={sampledMatches}
+                  sampleWindow={sampleWindow}
+                  onSampleWindowChange={setSampleWindow}
+                />
+
+                {/* ── PREMIER MAP POOL & VETO ADVISOR ── */}
+                <MapVetoAdvisor
+                  matches={internalMatches}
+                  onSelectMap={(mapKey) => updateSection({ tab: 'matches', map: mapKey, result: 'ALL' })}
+                />
+
+                {/* ── RECENT MATCHES ── */}
+                <section aria-label="Recent matches" className="rated-glow-card rounded-xl border border-[var(--rg-border)] bg-[var(--rg-surface)] p-4">
+                   <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+                      <h2 className="profile-data-heading"><Activity size={16} aria-hidden="true" />Recent matches</h2>
+                      <button type="button" onClick={() => setActiveTab('MATCHES')} className="rated-interactive cursor-pointer rounded px-2 py-1 text-xs font-semibold text-[var(--rg-accent)] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--rg-accent)]/60">
+                         View all matches
+                      </button>
+                   </div>
+                   {matches.length === 0 && <p className="text-xs text-[var(--rg-text-2)]">No matches imported yet.</p>}
+                   {matches.length > 0 && <PlayerMatchTable matches={matches.slice(0, 5)} from={historyPath} playerSteamId={playerId} />}
+                </section>
+
+                {/* ── ENCOUNTERS (TEAMMATES & OPPONENTS) ── */}
+                <EncountersSection
+                  encounters={encounters}
+                  matchingEncounters={matchingEncounters}
+                  encounterSearch={encounterSearch}
+                  onSearchChange={(val) => { setEncounterSearch(val); setEncounterPage(1); }}
+                  visibleEncounterPage={visibleEncounterPage}
+                  encounterPages={encounterPages}
+                  onPageChange={setEncounterPage}
+                />
+
+                {/* ── MAP PERFORMANCE STRIP ── */}
+                {stats.mapStats && stats.mapStats.length > 0 && (
+                  <section aria-label="Map performance">
+                    <h2 className="profile-data-heading mb-3"><MapIcon size={16} aria-hidden="true" />Map performance</h2>
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                      {stats.mapStats.slice(0, 4).map((ms: any) => {
+                        const total = ms.wins + ms.losses + ms.ties;
+                        const wr = total >= MIN_PROFILE_MATCHES ? Math.round((ms.wins / total) * 100) : null;
+                        return (
+                          <button type="button"
+                            key={ms.map}
+                            onClick={() => updateSection({ tab: 'matches', map: ms.map, result: 'ALL' })}
+                            aria-label={'View ' + mapName(ms.map) + ' matches'}
+                            className="profile-map-tile group relative isolate cursor-pointer overflow-hidden rounded-xl border border-[var(--rg-border)] bg-[var(--rg-surface)] p-4 text-left focus-visible:outline-2 focus-visible:outline-[var(--rg-accent)]"
+                          >
+                            {getMapImage(ms.map) && (
+                              <img
+                                src={getMapImage(ms.map)}
+                                alt=""
+                                loading="lazy"
+                                decoding="async"
+                                className="profile-map-art absolute inset-0 -z-20 h-full w-full object-cover"
+                              />
+                            )}
+                            <div className="relative z-10 flex items-center justify-between">
+                              <span className="font-display text-base font-bold uppercase tracking-wide text-[var(--rg-text)]">
+                                {mapName(ms.map)}
+                              </span>
+                              <ArrowUpRight size={15} className="profile-map-arrow text-[var(--rg-accent)]" aria-hidden="true" />
+                            </div>
+                            <div className="relative z-10 mt-2.5 flex items-baseline justify-between">
+                              <span className={cn('font-display font-black tabular-nums', wr === null ? 'text-base text-[var(--rg-text-3)]' : wr >= 50 ? 'text-2xl text-[var(--rg-good)]' : 'text-2xl text-[var(--rg-bad)]')}>
+                                {wr === null ? `${total}/${MIN_PROFILE_MATCHES}` : `${wr >= 50 ? '▲' : '▼'} ${wr}%`} <span className="font-mono text-[11px] font-medium text-[var(--rg-text-3)]">WR</span>
+                              </span>
+                              <span className="font-display text-base font-bold text-[var(--rg-accent)] tabular-nums">
+                                {ms.ratingCount >= MIN_PROFILE_MATCHES ? ms.avgRating.toFixed(2) : `${ms.ratingCount ?? 0}/${MIN_PROFILE_MATCHES}`} <span className="font-mono text-[11px] text-[var(--rg-text-3)]">RTG</span>
+                              </span>
+                            </div>
+                            <span className="mt-1.5 block font-mono text-[11px] tabular-nums text-[var(--rg-text-2)]">{total} played</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </section>
+                )}
+                {mapSkillRatings}
+
+                {/* ── ANALYSIS READINESS & AI SCOUT (BELOW CORE TELEMETRY) ── */}
+                <AnalysisReadiness
+                  steamId={playerId}
+                  report={user?.forensic?.reviewSignals}
+                  onAnalyze={runAiScout}
+                  isLoading={scoutLoading}
+                  error={scoutError}
+                  source={scoutReport?.source}
+                  summary={scoutReport?.summary}
+                  quality={scoutReport?.dataQuality}
+                />
+
+                <motion.div
+                  initial={shouldReduceMotion ? false : { opacity: 0, y: 10 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.25 }}
+                  className="rated-glow-card relative overflow-hidden rounded-xl border border-[var(--rg-border)] bg-[var(--rg-surface)] p-4"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex items-center gap-3">
+                      <div className="flex h-9 w-9 items-center justify-center rounded-lg border border-[var(--rg-accent)]/35 bg-[var(--rg-accent)]/10 text-[var(--rg-accent)]">
+                        <Brain size={17} aria-hidden="true" />
+                      </div>
+                      <div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-mono text-[11px] font-bold tracking-wider text-[var(--rg-accent)] uppercase">
+                            AI Scouting Report
+                          </span>
+                          <span className="font-mono text-[11px] text-[var(--rg-text-3)]">Experimental · On-demand</span>
+                          {scoutReport && (
+                            <span
+                              className={cn(
+                                'rounded border px-1.5 py-0.5 font-mono text-[11px] font-bold uppercase',
+                                scoutReport.source === 'local-ai' || scoutReport.source === 'gemini' || scoutReport.source === 'ollama'
+                                  ? 'border-[var(--rg-accent)]/40 bg-[var(--rg-accent)]/15 text-[var(--rg-accent)]'
+                                  : 'border-[var(--rg-border)] bg-white/5 text-[var(--rg-text-2)]'
+                              )}
+                            >
+                              {scoutReport.source === 'local-ai'
+                                ? scoutReport.model
+                                  ? `LOCAL AI (${scoutReport.model})`
+                                  : 'LOCAL AI'
+                                : scoutReport.source === 'gemini'
+                                  ? 'GEMINI AI'
+                                  : scoutReport.source === 'ollama'
+                                    ? `OLLAMA (${scoutReport.model || 'LOCAL'})`
+                                    : 'TACTICAL ENGINE'}
+                            </span>
+                          )}
+                        </div>
+                        <h3 className="text-sm font-bold text-[var(--rg-text)]">
+                          {scoutReport ? scoutReport.headline : 'Full Player Breakdown & Coaching'}
+                        </h3>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={runAiScout}
+                      disabled={scoutLoading}
+                      className="inline-flex h-9 cursor-pointer items-center gap-2 rounded-lg border border-[var(--rg-accent)]/45 bg-[var(--rg-accent)]/15 px-3.5 text-xs font-bold text-[var(--rg-accent)] transition-[background-color,border-color,transform] duration-150 ease-out hover:bg-[var(--rg-accent)]/25 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--rg-accent)]/60"
+                    >
+                      {scoutLoading ? (
+                        <RefreshCw size={13} className="animate-spin" aria-hidden="true" />
+                      ) : (
+                        <Sparkles size={13} aria-hidden="true" />
+                      )}
+                      {scoutLoading ? 'Analyzing...' : scoutReport ? 'Refresh AI Scout' : 'Analyze with AI'}
+                    </button>
+                  </div>
+
+                  {scoutError && (
+                    <div className="mt-3 flex items-center gap-2 rounded-lg border border-[var(--rg-bad)]/35 bg-[var(--rg-bad)]/10 px-3 py-2 text-xs text-[var(--rg-bad)]">
+                      <ShieldAlert size={14} className="shrink-0" aria-hidden="true" />
+                      <span>{scoutError}</span>
                     </div>
                   )}
 
-                  {/* Medals */}
-                  <div className="grid grid-cols-4 gap-2 w-full mb-6 z-10">
-                     {Array(8).fill(null).map((_, i) => (
-                        <div key={i} className="aspect-square bg-white/[0.03] rounded flex items-center justify-center border border-white/5 saturate-50 hover:saturate-100 transition-all cursor-help">
-                           <Trophy className="w-5 h-5 text-accent opacity-40 group-hover:opacity-100" />
+                  <AnimatePresence mode="wait">
+                    {scoutReport ? (
+                      <motion.div
+                        key="scout-loaded"
+                        initial={shouldReduceMotion ? false : { opacity: 0, y: 8 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={{ opacity: 0 }}
+                        transition={{ duration: 0.2 }}
+                        className="mt-3 space-y-3 border-t border-[var(--rg-border)] pt-3"
+                      >
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="rounded-md border border-[var(--rg-border)] bg-[var(--rg-bg)]/60 px-2.5 py-1 font-mono text-[11px] font-semibold text-[var(--rg-text)]">
+                            Role: {scoutReport.playstyle}
+                          </span>
                         </div>
-                     ))}
-                  </div>
-
-                  {/* Reputation Metrics */}
-                  <div className="flex items-center justify-around w-full rounded-lg py-3 mb-2 z-10 border-t border-b border-white/5">
-                     <div className="flex flex-col items-center gap-1">
-                        <ThumbsUp className="w-4 h-4 text-accent" />
-                        <span className="text-[10px] font-bold text-muted">{player.reputation?.positive || 0}</span>
-                     </div>
-                     <div className="flex flex-col items-center gap-1">
-                        <ShieldAlert className="w-4 h-4 text-accent" />
-                        <span className="text-[10px] font-bold text-muted">{player.reputation?.total || 0}</span>
-                     </div>
-                  </div>
-
-                  <div className="flex items-center w-full gap-3 mb-3 z-10 mt-2">
-                     <button className="flex-1 bg-accent/5 hover:bg-accent/10 text-accent text-[9px] font-black italic tracking-tighter py-2.5 rounded border border-accent/20 transition-all uppercase">+Reputation</button>
-                     <div className="w-10 h-10 rounded-full border border-white/10 flex items-center justify-center text-xs font-mono font-bold text-muted">0</div>
-                     <button className="flex-1 bg-danger/5 hover:bg-danger/10 text-danger text-[9px] font-black italic tracking-tighter py-2.5 rounded border border-danger/20 transition-all uppercase">-Evidence</button>
-                  </div>
-                  
-                  <button className="w-full bg-danger/10 hover:bg-danger/20 text-danger border border-danger/20 rounded-lg py-3 text-xs font-black uppercase tracking-widest transition-all z-10 hover:shadow-[0_0_20px_rgba(255,77,77,0.15)] mt-4">
-                     Report Misconduct
-                  </button>
-
-                  <div className="text-[9px] text-muted font-mono uppercase tracking-widest mt-6 z-10 flex items-center gap-2 opacity-50">
-                     Dossier updated recently <History className="w-3 h-3" />
-                  </div>
-               </div>
-            </aside>
-
-            {/* MAIN DATA FEED */}
-            <main className="flex-1 flex flex-col gap-6 w-full overflow-hidden">
-               {/* Navigation Tabs */}
-               <nav className="glass-heavy rounded-xl flex overflow-x-auto no-scrollbar p-1">
-                  {['Overview', 'Matches', 'Highlights', 'Encounters', 'Inventory', 'Community'].map((t) => (
-                     <button 
-                        key={t}
-                        onClick={() => setActiveTab(t)}
-                        className={cn(
-                           "flex-1 px-6 py-3 text-xs font-black uppercase tracking-widest transition-all text-center rounded-lg whitespace-nowrap min-w-[120px]",
-                           activeTab === t ? "bg-accent text-background shadow-lg" : "text-muted hover:text-text hover:bg-white/[0.03]"
-                        )}
-                     >
-                        {t}
-                     </button>
-                  ))}
-               </nav>
-
-               {activeTab === 'Overview' && (
-                  <div className="glass-heavy rounded-xl flex flex-col overflow-hidden">
-                     {/* Integration Tabs */}
-                     <div className="flex border-b border-white/5 overflow-x-auto no-scrollbar bg-black/20">
-                        {['CSRep', 'FACEIT', 'Leetify', 'GamersClub'].map((t) => (
-                           <button 
-                              key={t}
-                              onClick={() => setActiveSubTab(t)}
-                              className={cn(
-                                 "flex-1 px-8 py-5 text-[10px] font-black uppercase tracking-[0.2em] transition-all flex flex-col items-center justify-center gap-2 relative min-w-[150px]",
-                                 activeSubTab === t ? "text-accent" : "text-muted hover:text-text"
-                              )}
-                           >
-                              {t === 'CSRep' && <img src="/src/assets/favicon.svg" className="w-5 h-5 mb-1" />}
-                              {t === 'FACEIT' && <span className="font-display text-xl text-orange-500 mb-1">FACEIT</span>}
-                              {t === 'Leetify' && <ActivitySquare className="w-5 h-5 text-red-500 mb-1" />}
-                              {t === 'GamersClub' && <Globe className="w-5 h-5 text-blue-400 mb-1" />}
-                              {t}
-                              {activeSubTab === t && <div className="absolute bottom-0 left-4 right-4 h-0.5 bg-accent shadow-[0_0_10px_var(--color-accent)]" />}
-                           </button>
-                        ))}
-                     </div>
-
-                     <div className="p-4 lg:p-8">
-                        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-6 gap-4">
-                           <div className="flex items-center gap-3">
-                               <img src="/src/assets/favicon.svg" className="w-6 h-6" />
-                              <h2 className="text-xl font-display font-black tracking-wider uppercase">Integrity Analysis</h2>
-                           </div>
-                           <div className="flex items-center gap-2 px-3 py-1.5 bg-white/5 border border-white/5 rounded text-[10px] font-bold text-muted uppercase tracking-widest cursor-default">
-                              <Calendar className="w-3 h-3" /> Historical Data
-                           </div>
-                        </div>
-                        <p className="text-xs text-muted mb-8 italic border-l-2 border-accent pl-4 py-1">Algorithmic evaluation of performance telemetry and behavioral patterns from demo archives.</p>
-
-                        <div className="flex flex-col xl:flex-row gap-12 mb-10">
-                           {/* Trust Pulse */}
-                           <div className="flex flex-col items-center justify-center w-[220px] shrink-0 mx-auto xl:mx-0">
-                              <div className="relative w-48 h-48 drop-shadow-[0_0_30px_var(--color-accent-soft)]">
-                                 <svg className="w-full h-full -rotate-90" viewBox="0 0 100 100">
-                                    <circle cx="50" cy="50" r="44" fill="none" stroke="rgba(255,255,255,0.05)" strokeWidth="8" />
-                                    <circle 
-                                       cx="50" cy="50" r="44" fill="none" 
-                                       stroke="var(--color-accent)" 
-                                       strokeWidth="8" 
-                                       strokeDasharray="276.4" 
-                                       strokeDashoffset={276.4 - (276.4 * trustScore) / 100} 
-                                       strokeLinecap="round"
-                                       className="transition-all duration-1000 ease-out" 
-                                    />
-                                 </svg>
-                                 <div className="absolute inset-0 flex flex-col items-center justify-center">
-                                    <span className="text-5xl font-mono font-black text-accent">{trustScore}%</span>
-                                    <span className="text-[9px] text-muted font-black tracking-widest uppercase mt-1">Trust Rating</span>
-                                 </div>
-                              </div>
-                              <div className={cn("mt-6 px-6 py-1.5 rounded-full border text-[9px] font-black uppercase tracking-[0.2em]", trustScore >= 90 ? "bg-accent/10 border-accent/30 text-accent" : "bg-danger/10 border-danger/30 text-danger")}>
-                                 {trustScore >= 90 ? 'Secure Trace' : 'Suspicious Pulse'}
-                              </div>
-                           </div>
-
-                           {/* Forensic Stats */}
-                           <div className="flex-1 flex flex-col w-full">
-                              <div className="flex justify-between items-center mb-6 border-b border-white/5 pb-2 w-full">
-                                 <div className="flex items-center gap-2 text-xs font-black text-accent uppercase tracking-[0.2em]"><Activity className="w-4 h-4" /> Telemetry Breakdown</div>
-                                 <div className="px-2 py-0.5 rounded bg-white/5 border border-white/5 text-[9px] text-muted font-mono">STABLE</div>
-                              </div>
-
-                              <div className="grid grid-cols-1 md:grid-cols-2 gap-x-12 gap-y-6 mb-10 w-full">
-                                 <StatBar label="Time to Damage" value={detailed.ttd ? Number(detailed.ttd).toFixed(1) : '---'} unit="ms" progress={detailed.ttd ? (Number(detailed.ttd) / 8).toFixed(0) as any : 0} reverseColor />
-                                 <StatBar label="Reaction Time" value={detailed.reaction ? Number(detailed.reaction).toFixed(1) : '---'} unit="ms" progress={detailed.reaction ? (Number(detailed.reaction) / 6).toFixed(0) as any : 0} reverseColor />
-                                 <StatBar label="Crosshair Placement" value={detailed.chp ? Number(detailed.chp).toFixed(1) : '---'} unit="°" progress={detailed.chp ? (Number(detailed.chp) * 10).toFixed(0) as any : 0} reverseColor />
-                                 <StatBar label="Preaim" value={detailed.preaim ? Number(detailed.preaim).toFixed(1) : '---'} unit="°" progress={detailed.preaim ? (Number(detailed.preaim) * 8).toFixed(0) as any : 0} reverseColor />
-                                 <StatBar label="K/D Ratio" value={Number(stats.kd || 0).toFixed(2)} progress={((stats.kd || 0.5) / 2) * 100} />
-                                 <StatBar label="ADR" value={Number(detailed.adr || 0).toFixed(1)} progress={detailed.adr || 0} />
-                                 <StatBar label="Aim Accuracy" value={Number(detailed.accuracy || 0).toFixed(1)} unit="%" progress={detailed.accuracy || 0} />
-                                 <StatBar label="Head Accuracy" value={Number(detailed.aim || 0).toFixed(1)} unit="%" progress={detailed.aim || 0} />
-                                 <StatBar label="Wallbang Kill %" value={detailed.wallbang || 0} unit=" kills" progress={((detailed.wallbang || 0) / 20) * 100} />
-                                 <StatBar label="Smoke Kill %" value={detailed.smoke || 0} unit=" kills" progress={((detailed.smoke || 0) / 20) * 100} />
-                                 <StatBar label="HLTV Rating 2.0" value={Number(detailed.hltv || 0).toFixed(2)} progress={((detailed.hltv || 0.5) / 2) * 100} />
-                                 <StatBar label="KAST" value={Number(detailed.kast || 0).toFixed(1)} unit="%" progress={detailed.kast || 0} />
-                              </div>
-
-                              <div className="flex justify-between items-center mb-6 border-b border-white/5 pb-2">
-                                 <div className="flex items-center gap-2 text-xs font-black text-danger uppercase tracking-[0.2em]"><ShieldAlert className="w-4 h-4" /> Anomaly Indicators</div>
-                              </div>
-                              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                 <div className="flex items-center gap-4 bg-white/[0.03] p-4 rounded-lg border border-white/5">
-                                    <div className="w-10 h-10 rounded bg-background flex items-center justify-center border border-accent/20 text-accent"><ArrowUpRight className="w-5 h-5" /></div>
-                                    <div className="flex flex-col">
-                                       <span className="text-[10px] font-black uppercase text-muted tracking-widest">Skill Deviation</span>
-                                       <span className="text-xs font-bold">{stats.kd > 1.5 ? 'Significant Mismatch' : 'Nominal Trace'}</span>
-                                    </div>
-                                 </div>
-                                 <div className="flex items-center gap-4 bg-white/[0.03] p-4 rounded-lg border border-white/5">
-                                    <div className="w-10 h-10 rounded bg-background flex items-center justify-center border border-accent/20 text-accent"><Clock className="w-5 h-5" /></div>
-                                    <div className="flex flex-col">
-                                       <span className="text-[10px] font-black uppercase text-muted tracking-widest">Archive History</span>
-                                       <span className="text-xs font-bold">{stats.totalMatches > 5 ? 'Verified User' : 'Incomplete History'}</span>
-                                    </div>
-                                 </div>
-                              </div>
-                           </div>
-                        </div>
-
-                        {/* Network Reputation Grid */}
-                        <div className="mt-8 pt-8 border-t border-white/5">
-                           <div className="flex justify-between items-center mb-6">
-                              <h3 className="text-xs font-black text-accent uppercase tracking-[0.2em]">Metadata Dossier</h3>
-                           </div>
-                           
-                           <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
-                              {[
-                                 { label: 'Dossier Age', val: getAccountAge(player.timeCreated) },
-                                 { label: 'Archive Hours', val: `${stats.hours || 0}h` },
-                                 { label: 'Asset Value', val: player.inventoryValue || 'Unknown' },
-                                 { label: 'Network Level', val: `LVL ${player.level || 0}` },
-                                 { label: 'Trophies', val: player.collectibles || '0' }
-                              ].map((stat, i) => (
-                                 <div key={i} className="bg-white/5 rounded-lg border border-white/5 p-4 flex flex-col justify-between h-[85px] hover:bg-accent/5 transition-colors cursor-default">
-                                    <span className="text-[9px] text-muted font-black uppercase tracking-widest">{stat.label}</span>
-                                    <span className="text-xl font-display font-black tracking-wider text-accent truncate uppercase">{stat.val}</span>
-                                 </div>
+                        <p className="text-xs leading-relaxed text-[var(--rg-text-2)]">{scoutReport.summary}</p>
+                        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                          <div className="rounded-lg border border-[var(--rg-good)]/25 bg-[var(--rg-good)]/[0.06] p-3">
+                            <span className="mb-1.5 block font-mono text-[11px] font-bold tracking-wider text-[var(--rg-good)] uppercase">
+                              Key Strengths
+                            </span>
+                            <ul className="space-y-1.5 text-xs text-[var(--rg-text-2)]">
+                              {scoutReport.strengths.map((item, idx) => (
+                                <li key={idx} className="flex items-start gap-2">
+                                  <CheckCircle2 size={13} className="mt-0.5 shrink-0 text-[var(--rg-good)]" aria-hidden="true" />
+                                  <span>{item}</span>
+                                </li>
                               ))}
-                           </div>
-                           
-                           <div className="mt-6 flex items-start gap-3 p-4 bg-accent/5 border border-accent/10 rounded-lg text-[10px] text-muted font-medium">
-                              <AlertTriangle className="w-4 h-4 text-accent shrink-0 mt-0.5" />
-                              <p className="leading-relaxed"><strong className="text-accent font-black uppercase tracking-widest">Warning:</strong> Data extracted via automated forensic scanners. Statistical variance should be expected. This report constitutes a guideline for integrity verification and is not a definitive declaration of status.</p>
-                           </div>
+                            </ul>
+                          </div>
+                          <div className="rounded-lg border border-[var(--rg-bad)]/25 bg-[var(--rg-bad)]/[0.06] p-3">
+                            <span className="mb-1.5 block font-mono text-[11px] font-bold tracking-wider text-[var(--rg-bad)] uppercase">
+                              Focus Areas
+                            </span>
+                            <ul className="space-y-1.5 text-xs text-[var(--rg-text-2)]">
+                              {scoutReport.focusAreas.map((item, idx) => (
+                                <li key={idx} className="flex items-start gap-2">
+                                  <ShieldAlert size={13} className="mt-0.5 shrink-0 text-[var(--rg-bad)]" aria-hidden="true" />
+                                  <span>{item}</span>
+                                </li>
+                              ))}
+                            </ul>
+                          </div>
                         </div>
-                     </div>
+                        <WeeklyDrillsCard
+                          drills={scoutReport.weeklyDrills}
+                          storageScope={playerId}
+                        />
+                      </motion.div>
+                    ) : (
+                      !scoutLoading && (
+                        <p className="mt-2.5 text-xs leading-relaxed text-[var(--rg-text-3)]">
+                          Generate an on-demand tactical summary from verified Rating, ADR, KAST, clutches, and map pool winrates.
+                        </p>
+                      )
+                    )}
+                  </AnimatePresence>
+                </motion.div>
+             </motion.div>
+          )}
+
+          {activeTab === 'MATCHES' && (
+            <motion.section key="MATCHES" {...panelMotion} aria-labelledby="match-history" className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 id="match-history" className="font-sans text-xl font-bold normal-case">Match history</h2>
+                  <p role="status" className="mt-1 text-xs text-white/65">{filteredMatches.length} of {matches.length} matches · {filteredMatches.filter(hasConfirmedResult).length} with a result · {filteredMatches.filter(match => match.status === 'SYNCING').length} pending</p>
+                </div>
+                <form onSubmit={handleSubmitCode} className="profile-import">
+                  <Field label="Match share code" isLabelHidden autoComplete="one-time-code" value={submitCode} onChange={setSubmitCode} placeholder="CSGO-… share code" />
+                  <Action label="Import match" type="submit" isDisabled={!submitCode.trim()} isLoading={isSubmitting} variant="secondary"/>
+                </form>
+                {importMessage&&<p role="status" className="basis-full text-sm text-white/80">{importMessage}</p>}
+              </div>
+              <div className="profile-filters rated-history-filters">
+                <Selector label="Result" value={matchFilter} onChange={value => updateSection({ result: value })}
+                  width={160} size="lg" presentation="adaptive" options={[
+                    { value: 'ALL', label: 'All results' }, { value: 'WIN', label: 'Wins' },
+                    { value: 'LOSS', label: 'Losses' }, { value: 'TIE', label: 'Draws' },
+                  ]} />
+                <Selector label="Map" value={mapFilter} onChange={value => updateSection({ map: value })}
+                  width={190} size="lg" hasSearch searchPlaceholder="Find a map…" presentation="adaptive"
+                  options={[{ value: 'ALL', label: 'All maps' }, ...availableMaps.map(map => ({ value: map, label: mapName(map) }))]} />
+                <Selector label="Mode" value={modeFilter} onChange={value => updateSection({ mode: value })}
+                  width={170} size="lg" presentation="adaptive"
+                  options={[{ value: 'ALL', label: 'All modes' }, ...availableModes.map(mode => ({ value: mode, label: mode }))]} />
+                {(matchFilter !== 'ALL' || mapFilter !== 'ALL' || modeFilter !== 'ALL') && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const prev = { result: matchFilter, map: mapFilter, mode: modeFilter };
+                      updateSection({ result: 'ALL', map: 'ALL', mode: 'ALL' });
+                      navigate_toast.showToast({
+                        message: 'Match filters cleared',
+                        tone: 'info',
+                        undoLabel: 'Undo',
+                        onUndo: () => updateSection(prev),
+                      });
+                    }}
+                    className="min-h-11 cursor-pointer px-2 text-sm font-semibold text-accent"
+                  >
+                    Clear filters
+                  </button>
+                )}
+              </div>
+              {filteredMatches.length === 0 && <p className="rated-placeholder p-8 text-center text-sm text-white/70">{matches.length ? 'No matches meet these filters.' : 'No matches have been imported for this player yet.'}</p>}
+              {filteredMatches.some(match => match.retryAvailable) && (
+                <p className="text-sm text-white/70">To retry an unavailable analysis, submit its share code again.</p>
+              )}
+              {filteredMatches.length > 0 && <PlayerMatchTable key={[matchFilter, mapFilter, modeFilter].join("|")} matches={filteredMatches} from={historyPath} playerSteamId={playerId} />}
+            </motion.section>
+          )}
+
+          {activeTab === 'INVENTORY' && (
+             <motion.div key="INVENTORY" {...panelMotion}>
+                <InventoryTab steamId={String(profile.steamid)} />
+             </motion.div>
+          )}
+
+          {activeTab === 'COMMUNITY' && (
+             <motion.div key="COMMUNITY" {...panelMotion} className="space-y-12">
+                <section aria-label="Community reputation" className="rated-glow-card rounded-xl border border-accent/20 bg-surface/85 p-5">
+                  <h2 className="text-lg font-bold">Community reputation</h2>
+                  <p className="mt-1 text-sm text-white/75">
+                    {trust?.total ? trust.score + '% · ' + trust.positive + ' positive out of ' + trust.total + ' votes' : 'No community votes yet'}
+                  </p>
+                  <p className="mt-2 max-w-xl text-xs text-white/60">Based on community votes. The calculation starts with three positive and three negative votes as a neutral baseline, so a small sample has less influence.</p>
+                  <div className="mt-4 flex flex-wrap gap-2">
+                    <button type="button" className="profile-action cursor-pointer active:scale-[0.97]" disabled={currentVote?.pending} onClick={() => void submitTrustVote('POSITIVE')}>Vote positive</button>
+                    <button type="button" className="profile-action cursor-pointer active:scale-[0.97]" disabled={currentVote?.pending} onClick={() => void submitTrustVote('NEGATIVE')}>Vote negative</button>
                   </div>
-               )}
+                  {currentVote?.message && <p role="status" className="mt-2 text-xs text-white/75">{currentVote.message}</p>}
+                </section>
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                   <div className="rated-glow-card rounded-xl border border-white/10 bg-surface/85 p-5 sm:p-8 flex flex-col relative overflow-hidden">
+                      <SectionHeader title="BEHAVIOR SCORE" sub="TEAM PLAY & COMMUNICATION" />
+                      <div className="mt-8 flex items-center justify-between">
+                         <div className="flex flex-col">
+                            <span className="text-6xl font-display font-black text-white tabular-nums">{social?.behavioral?.score || 100}</span>
+                            <span className="text-[11px] font-mono text-muted uppercase tracking-[0.25em] mt-2">BEHAVIOR SCORE</span>
+                         </div>
+                         <div className="text-right">
+                             <StatusBadge label={social?.behavioral?.label || 'GOOD'} color={social?.behavioral?.score > 80 ? 'gold' : 'blue'} />
+                         </div>
+                      </div>
+                      <div className="mt-12 space-y-4">
+                         <div className="flex items-center justify-between text-[11px] font-mono border-b border-white/10 pb-4">
+                            <span className="text-muted uppercase">TEAM DAMAGE AVG</span>
+                            <span className="text-white font-black tabular-nums">{Number(stats.avgTeamDamage || 0).toFixed(0)} HP</span>
+                         </div>
+                         <div className="flex items-center justify-between text-[11px] font-mono border-b border-white/10 pb-4">
+                            <span className="text-muted uppercase">COMM REPORTS</span>
+                            <span className="text-white font-black tabular-nums">{stats.toxicMessagesTotal || 0}</span>
+                         </div>
+                      </div>
+                   </div>
+                   <div className="rated-glow-card rounded-xl border border-white/10 bg-surface/85 p-5 sm:p-8 flex flex-col relative">
+                      <SectionHeader title="COMMENDATIONS" sub="IN-GAME ENDORSEMENTS" />
+                      <div className="grid grid-cols-3 gap-8 mt-12">
+                         <div className="flex flex-col items-center">
+                            <Heart size={32} className="text-danger mb-4" aria-hidden="true" />
+                            <span className="text-4xl font-display font-black text-white tabular-nums">{social?.commends_friendly || 0}</span>
+                            <span className="text-[11px] font-mono text-muted uppercase tracking-widest mt-2">FRIENDLY</span>
+                         </div>
+                         <div className="flex flex-col items-center">
+                            <Award size={32} className="text-accent mb-4" aria-hidden="true" />
+                            <span className="text-4xl font-display font-black text-white tabular-nums">{social?.commends_teacher || 0}</span>
+                            <span className="text-[11px] font-mono text-muted uppercase tracking-widest mt-2">TEACHER</span>
+                         </div>
+                         <div className="flex flex-col items-center">
+                            <Shield size={32} className="text-ct mb-4" aria-hidden="true" />
+                            <span className="text-4xl font-display font-black text-white tabular-nums">{social?.commends_leader || 0}</span>
+                            <span className="text-[11px] font-mono text-muted uppercase tracking-widest mt-2">LEADER</span>
+                         </div>
+                      </div>
+                   </div>
+                </div>
+             </motion.div>
+          )}
 
-               {activeTab === 'Matches' && (
-                  <div className="flex flex-col gap-4 mb-20">
-                     <div className="glass-heavy rounded-xl p-6 mb-2">
-                        <div className="flex items-center gap-3 mb-2">
-                           <History className="w-5 h-5 text-accent" />
-                           <h2 className="text-lg font-display font-black uppercase tracking-wider">Historical Archives</h2>
-                        </div>
-                        <p className="text-[10px] text-muted uppercase tracking-widest">Chronological catalog of engagement telemetry retrieved from demo files.</p>
-                     </div>
-
-                     <div className="grid grid-cols-1 gap-4">
-                        {player.matches && player.matches.length > 0 ? player.matches.map((m: any, i: number) => (
-                           <div key={i} className="glass-heavy rounded-xl p-4 flex items-center justify-between group hover:bg-accent/5 transition-all border-l-4 border-l-transparent hover:border-l-accent overflow-hidden relative">
-                              <div className="flex items-center gap-6 z-10">
-                                 <div className="relative w-16 h-16 rounded overflow-hidden flex-shrink-0 border border-white/10">
-                                    <img src={getMapThumbnail(m.map)} className="w-full h-full object-cover grayscale opacity-50 group-hover:grayscale-0 group-hover:opacity-100 transition-all duration-500" alt={m.map} />
-                                    <div className="absolute inset-0 bg-background/40" />
-                                    <div className="absolute inset-0 flex items-center justify-center font-black text-[10px] uppercase drop-shadow-lg">{m.map.replace('de_', '')}</div>
-                                 </div>
-
-                                 <div className="flex flex-col gap-1">
-                                    <div className="text-xs font-black uppercase tracking-widest flex items-center gap-2">
-                                       <span className={cn(
-                                          m.result === 'WIN' ? 'text-accent' : 
-                                          m.result === 'LOSS' ? 'text-danger' : 
-                                          'text-white/40'
-                                       )}>
-                                          {m.result === 'WIN' ? 'WIN' : m.result === 'LOSS' ? 'LOSS' : 'DRAW'}
-                                       </span>
-                                       <span className="text-muted/30">/</span>
-                                       <span className="text-text">{m.score}</span>
-                                    </div>
-                                    <div className="text-[10px] text-muted font-mono uppercase">
-                                       {new Date(m.time * 1000).toLocaleDateString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
-                                    </div>
-                                 </div>
-                              </div>
-
-                              <div className="flex items-center gap-8 pr-4 z-10">
-                                 <div className="hidden md:flex flex-col items-center">
-                                    <span className="text-[9px] text-muted font-black uppercase tracking-widest">Kills</span>
-                                    <span className="font-display text-lg text-text">{m.kills}</span>
-                                 </div>
-                                 <div className="hidden md:flex flex-col items-center">
-                                    <span className="text-[9px] text-muted font-black uppercase tracking-widest">Deaths</span>
-                                    <span className="font-display text-lg text-danger">{m.deaths}</span>
-                                 </div>
-                                 <div className="hidden md:flex flex-col items-center">
-                                    <span className="text-[9px] text-muted font-black uppercase tracking-widest">Assists</span>
-                                    <span className="font-display text-lg text-text">{m.assists}</span>
-                                 </div>
-                                 <div className="flex flex-col items-center">
-                                    <span className="text-[9px] font-black uppercase tracking-widest text-accent">Rating</span>
-                                    <span className="font-display text-xl text-accent">{m.rating.toFixed(2)}</span>
-                                 </div>
-                                 <Link 
-                                    to={`/match/${m.id}`}
-                                    className="w-8 h-8 rounded-full border border-white/5 bg-white/5 flex items-center justify-center hover:bg-accent/20 hover:border-accent/40 transition-all cursor-pointer z-20"
-                                 >
-                                    <ChevronRight className="w-4 h-4 text-muted group-hover:text-accent" />
-                                 </Link>
-                              </div>
-                           </div>
-                        )) : (
-                           <div className="glass-heavy rounded-xl p-12 flex flex-col items-center justify-center text-muted gap-4 opacity-50">
-                              <Archive className="w-12 h-12" />
-                              <span className="text-xs uppercase font-black tracking-[0.2em]">No Archived Data Found</span>
-                           </div>
-                        )}
-                     </div>
-                  </div>
-               )}
-
-               {activeTab === 'Overview' && mapStats.length > 0 && (
-                  <div className="glass-heavy rounded-xl flex flex-col p-6 mb-20">
-                     <div className="flex items-center gap-3 mb-2">
-                        <Globe className="w-5 h-5 text-accent" />
-                        <h2 className="text-lg font-display font-black uppercase tracking-wider">Map Sector Analysis</h2>
-                     </div>
-                     <p className="text-[10px] text-muted uppercase tracking-widest mb-8 border-b border-white/5 pb-4">Performance telemetry synchronized from the last archives for each regional sector.</p>
-
-                     <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-6">
-                        {mapStats.map((map, i) => {
-                           const winRateNum = map.winRate;
-                           const wrClass = winRateNum >= 55 ? 'border-accent text-accent' : winRateNum < 45 ? 'border-danger text-danger' : 'border-muted text-text';
-
-                           return (
-                           <div key={map.name} className="bg-white/5 border border-white/5 rounded-xl overflow-hidden flex flex-col group relative">
-                              <div className="h-32 relative">
-                                 <img src={getMapThumbnail(map.name)} className="w-full h-full object-cover grayscale opacity-40 group-hover:grayscale-0 group-hover:opacity-100 transition-all duration-700" alt={map.name} />
-                                 <div className="absolute inset-0 bg-gradient-to-t from-background to-transparent" />
-                                 <div className="absolute top-3 left-3 bg-black/80 backdrop-blur px-2 py-1 rounded text-[10px] font-black uppercase tracking-tighter border border-white/10">{map.name}</div>
-                              </div>
-                              
-                              <div className="p-4 flex flex-col -mt-8 z-10">
-                                 <div className="flex justify-between text-center px-1 mb-6 gap-2">
-                                    <div className="flex flex-col gap-2 items-center flex-1">
-                                       <span className="text-[8px] font-black uppercase text-muted tracking-tighter">WIN RATE</span>
-                                       <div className={cn("w-12 h-12 flex items-center justify-center rounded-full border-2 font-black text-[10px] bg-background", wrClass)}>
-                                          {map.winRate}%
-                                       </div>
-                                    </div>
-                                    <div className="flex flex-col gap-2 items-center flex-1">
-                                       <span className="text-[8px] font-black uppercase text-muted tracking-tighter">LETHALITY</span>
-                                       <div className="w-12 h-12 flex items-center justify-center rounded-full border-2 border-accent/20 font-black text-[10px] bg-background text-accent">
-                                          {map.kd}
-                                       </div>
-                                    </div>
-                                    <div className="flex flex-col gap-2 items-center flex-1">
-                                       <span className="text-[8px] font-black uppercase text-muted tracking-tighter">IMPACT</span>
-                                       <div className="w-12 h-12 flex items-center justify-center rounded-full border-2 border-accent/20 font-black text-[10px] bg-background text-accent">
-                                          {Math.round(map.adr)}
-                                       </div>
-                                    </div>
-                                 </div>
-
-                                 <div className="grid grid-cols-3 gap-2 text-center pb-4 mb-4 border-b border-white/5">
-                                    <div className="flex flex-col">
-                                       <span className="text-[8px] text-muted font-bold uppercase">MATCHES</span>
-                                       <span className="font-mono text-xs font-bold">{map.matches}</span>
-                                    </div>
-                                    <div className="flex flex-col">
-                                       <span className="text-[8px] font-bold text-accent uppercase">WINS</span>
-                                       <span className="font-mono text-xs font-bold text-accent">{map.wins}</span>
-                                    </div>
-                                    <div className="flex flex-col">
-                                       <span className="text-[8px] font-bold text-danger uppercase">LOSS</span>
-                                       <span className="font-mono text-xs font-bold text-danger">{map.losses}</span>
-                                    </div>
-                                 </div>
-
-                                 <div className="flex justify-between px-1 text-[9px] font-bold text-muted uppercase tracking-tighter">
-                                    <span>Headshot: <span className="text-text">{map.hs}</span></span>
-                                    <span>Rating: <span className="text-accent">A+</span></span>
-                                 </div>
-                              </div>
-                           </div>
-                           )
-                        })}
-                     </div>
-                  </div>
-               )}
-            </main>
-
-         </div>
+        </AnimatePresence>
       </div>
-      <style>{`
-         .clip-star {
-            clip-path: polygon(50% 0%, 61% 35%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%);
-         }
-         .pulse-opacity { animation: pulse-op 2s cubic-bezier(0.4, 0, 0.6, 1) infinite; }
-         @keyframes pulse-op {
-            0%, 100% { opacity: 1; }
-            50% { opacity: 0.3; }
-         }
-         .glass-heavy {
-            background: rgba(10, 13, 20, 0.7);
-            backdrop-filter: blur(20px);
-            border: 1px solid rgba(255, 255, 255, 0.05);
-         }
-      `}</style>
     </div>
   );
 }

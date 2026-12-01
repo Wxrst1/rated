@@ -1,0 +1,38 @@
+/* rated.gg — tokens de marca + etiquetas. */
+@font-face { font-family: "Space Grotesk"; font-weight: 500; font-display: swap; src: url("/fonts/space-grotesk-500.woff2") format("woff2"); }
+@font-face { font-family: "Space Grotesk"; font-weight: 700; font-display: swap; src: url("/fonts/space-grotesk-700.woff2") format("woff2"); }
+@font-face { font-family: "JetBrains Mono"; font-weight: 500; font-display: swap; src: url("/fonts/jetbrains-mono-500.woff2") format("woff2"); }
+@font-face { font-family: "JetBrains Mono"; font-weight: 700; font-display: swap; src: url("/fonts/jetbrains-mono-700.woff2") format("woff2"); }
+
+:root {
+  /* Compatibility aliases: v2 tokens remain the source of truth. */
+  --rg-lime: var(--rg-accent);
+  --rg-lime-on-light: var(--rg-lime-700);
+  --rg-ink: var(--rg-bg);
+  --rg-line: var(--rg-border);
+  --rg-mist: var(--rg-text);
+  --rg-muted: var(--rg-text-3);
+
+  /* tipografia */
+  --rg-font-display: "Space Grotesk", system-ui, sans-serif;
+  --rg-font-mono: "JetBrains Mono", ui-monospace, monospace;
+}
+
+/* etiquetas especiais */
+.rg-pill {
+  display: inline-flex; align-items: center; gap: 5px;
+  height: 24px; padding: 0 10px; border-radius: 999px;
+  font: 700 11px/1 var(--rg-font-mono); letter-spacing: .1em; text-transform: uppercase;
+  white-space: nowrap;
+}
+.rg-pill--verified { border: 1.5px solid var(--rg-lime); color: var(--rg-lime); }
+.rg-pill--verified::before { content: ""; width: 11px; height: 11px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpolyline points='2,6.5 5,9.5 10,3' fill='none' stroke='%23C5F82A' stroke-width='2' stroke-linecap='square'/%3E%3C/svg%3E") center / contain no-repeat; }
+.rg-pill--staff    { background: var(--rg-special); color: var(--rg-ink); }
+.rg-pill--top100   { border: 1.5px solid var(--rg-tier-gold); color: var(--rg-tier-gold); }
+.rg-pill--founder  { background: var(--rg-mist); color: var(--rg-ink); }
+.rg-pill--pro      { background: var(--rg-lime); color: var(--rg-ink); }
+
+/* badge de nível ao lado do nome */
+.rg-badge { display: inline-block; height: 28px; width: auto; vertical-align: middle; }
+
+.rg-pill--beta { height: 20px; padding: 0 6px; border: 1px dashed var(--rg-warn); color: var(--rg-warn); background: var(--rg-warn-soft); font-size: 11px; letter-spacing: .04em; }

@@ -1,0 +1,38 @@
+services:
+  - type: web
+    name: rated-cs2
+    runtime: docker
+    plan: free
+    region: frankfurt
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: BIND_HOST
+        value: 0.0.0.0
+      - key: TRUST_PROXY
+        value: "1"
+      - key: AI_PROVIDER
+        value: auto
+      - key: SKIP_BOT
+        value: "true"
+      - key: APP_URL
+        sync: false
+      - key: STEAM_API_KEY
+        sync: false
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: FACEIT_API_KEY
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: DISCORD_APPLICATION_ID
+        sync: false
+      - key: DISCORD_PUBLIC_KEY
+        sync: false
+      - key: DISCORD_BOT_TOKEN
+        sync: false

@@ -3,7 +3,7 @@ const STEAM_API_KEY = process.env.STEAM_API_KEY;
 export async function resolveVanityUrl(vanityUrl: string): Promise<string | null> {
   if (!STEAM_API_KEY) throw new Error("STEAM_API_KEY not found in environment");
   
-  const res = await fetch(`https://api.steampowered.com/ISteamUser/ResolveVanityURL/v1/?key=${STEAM_API_KEY}&vanityurl=${vanityUrl}`);
+  const res = await fetch(`https://api.steampowered.com/ISteamUser/ResolveVanityURL/v1/?key=${encodeURIComponent(STEAM_API_KEY)}&vanityurl=${encodeURIComponent(vanityUrl)}`);
   const data = await res.json();
   
   return data.response?.steamid || null;
@@ -12,7 +12,7 @@ export async function resolveVanityUrl(vanityUrl: string): Promise<string | null
 export async function getPlayerProfile(steamId: string) {
   if (!STEAM_API_KEY) throw new Error("STEAM_API_KEY not found in environment");
   
-  const res = await fetch(`https://api.steampowered.com/ISteamUser/GetPlayerSummaries/v2/?key=${STEAM_API_KEY}&steamids=${steamId}`);
+  const res = await fetch(`https://api.steampowered.com/ISteamUser/GetPlayerSummaries/v2/?key=${encodeURIComponent(STEAM_API_KEY)}&steamids=${encodeURIComponent(steamId)}`);
   const data = await res.json();
   const player = data.response?.players?.[0];
   
@@ -32,7 +32,7 @@ export async function getPlayerStats(steamId: string) {
   if (!STEAM_API_KEY) throw new Error("STEAM_API_KEY not found in environment");
   
   try {
-    const res = await fetch(`https://api.steampowered.com/ISteamUserStats/GetUserStatsForGame/v2/?key=${STEAM_API_KEY}&steamid=${steamId}&appid=730`);
+    const res = await fetch(`https://api.steampowered.com/ISteamUserStats/GetUserStatsForGame/v2/?key=${encodeURIComponent(STEAM_API_KEY)}&steamid=${encodeURIComponent(steamId)}&appid=730`);
     if (!res.ok) return null;
     
     const data = await res.json();
@@ -68,7 +68,7 @@ export async function getPlayerStats(steamId: string) {
 
 export async function getFriendList(steamId: string) {
   if (!STEAM_API_KEY) return [];
-  const res = await fetch(`https://api.steampowered.com/ISteamUser/GetFriendList/v1/?key=${STEAM_API_KEY}&steamid=${steamId}&relationship=friend`);
+  const res = await fetch(`https://api.steampowered.com/ISteamUser/GetFriendList/v1/?key=${encodeURIComponent(STEAM_API_KEY)}&steamid=${encodeURIComponent(steamId)}&relationship=friend`);
   const data = await res.json();
   return data.friendslist?.friends || [];
 }

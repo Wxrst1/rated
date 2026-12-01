@@ -1,0 +1,48 @@
+services:
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      DOMAIN: ${DOMAIN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      web:
+        condition: service_healthy
+
+  web:
+    build: .
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+      BIND_HOST: 0.0.0.0
+      TRUST_PROXY: "1"
+      STEAM_BOT_DATA_DIR: /app/.steam-bot-data
+    volumes:
+      - ./data/steam-bot:/app/.steam-bot-data
+      - ./data/temp-demos:/app/temp-demos
+
+  worker:
+    build: .
+    restart: unless-stopped
+    command: ["npm", "run", "worker"]
+    env_file:
+      - .env
+    environment:
+      NODE_ENV: production
+      SKIP_BOT: "true"
+    volumes:
+      - ./data/temp-demos:/app/temp-demos
+
+volumes:
+  caddy_data:
+  caddy_config:

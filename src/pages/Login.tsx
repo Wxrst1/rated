@@ -1,118 +1,171 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Lock, Globe, Zap, Cpu } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
+import { Lock, Zap, Key, ShieldCheck, ArrowRight, Eye, Ticket } from 'lucide-react';
+import { useSearchParams } from 'react-router-dom';
+import { cn } from '../lib/utils';
+import { Action, Field } from '../components/ui';
+
+const CyberCorner = ({ position = 'top-left' }: { position?: 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right' }) => {
+  const styles = {
+    'top-left': 'top-[-2px] left-[-2px] border-t-2 border-l-2',
+    'top-right': 'top-[-2px] right-[-2px] border-t-2 border-r-2',
+    'bottom-left': 'bottom-[-2px] left-[-2px] border-b-2 border-l-2',
+    'bottom-right': 'bottom-[-2px] right-[-2px] border-b-2 border-r-2',
+  };
+  return <div className={cn('absolute h-4 w-4 border-accent opacity-60', styles[position])} />;
+};
 
 export default function Login() {
-  const navigate = useNavigate();
+  const [params] = useSearchParams();
+  const initialInvite = params.get('invite') || '';
+  const errorParam = params.get('error');
+  const [inviteCode, setInviteCode] = useState(initialInvite);
+  const [inviteRequired, setInviteRequired] = useState(Boolean(initialInvite || errorParam === 'invite'));
   const [isConnecting, setIsConnecting] = useState(false);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch('/api/auth/me', { signal: controller.signal })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data?.inviteRequired) setInviteRequired(true);
+      })
+      .catch(() => {});
+    return () => controller.abort();
+  }, []);
 
   const handleLogin = () => {
     setIsConnecting(true);
-    // Real redirection to the backend authentication endpoint
-    window.location.href = '/api/auth/steam';
+    const trimmed = inviteCode.trim();
+    const target = trimmed
+      ? `/api/auth/steam?invite=${encodeURIComponent(trimmed)}`
+      : '/api/auth/steam';
+    window.location.href = target;
   };
 
   return (
-    <div className="min-h-screen bg-background flex items-center justify-center p-6 relative overflow-hidden">
-      {/* Dynamic Background Elements */}
-      <div className="absolute top-0 left-0 w-full h-full pointer-events-none">
-        <div className="absolute top-[-20%] left-[-10%] w-[600px] h-[600px] bg-accent/20 rounded-full blur-[150px] animate-pulse"></div>
-        <div className="absolute bottom-[-20%] right-[-10%] w-[600px] h-[600px] bg-indigo-500/10 rounded-full blur-[150px] [animation-delay:2s] animate-pulse"></div>
-      </div>
+    <div className="login-page relative flex min-h-[82vh] flex-col items-center justify-center overflow-hidden bg-transparent p-6">
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute top-1/2 left-1/2 h-[640px] w-[640px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-accent/10 blur-[140px]"
+      />
+
+      {errorParam === 'steam' && (
+        <p
+          role="alert"
+          className="relative z-10 mb-6 rounded-xl border border-danger/40 bg-danger/15 px-5 py-3 text-sm font-medium text-white backdrop-blur-md"
+        >
+          Steam sign-in could not be completed. Please try again.
+        </p>
+      )}
+
+      {errorParam === 'invite' && (
+        <p
+          role="alert"
+          className="relative z-10 mb-6 max-w-md rounded-xl border border-[var(--rg-warn)]/40 bg-[var(--rg-warn-soft)] px-5 py-3 text-center text-sm font-medium text-white backdrop-blur-md"
+        >
+          Closed Alpha invite required. Enter a valid invite code below to register (returning testers can sign in directly).
+        </p>
+      )}
 
       <motion.div
-        initial={{ opacity: 0, y: 20 }}
+        initial={{ opacity: 0, y: 12 }}
         animate={{ opacity: 1, y: 0 }}
-        className="w-full max-w-xl relative z-10"
+        transition={{ duration: 0.28, ease: [0.23, 1, 0.32, 1] }}
+        className="relative z-10 w-full max-w-md"
       >
-        <div className="bg-card/40 backdrop-blur-3xl border border-white/5 rounded-[2.5rem] p-12 shadow-[0_32px_128px_rgba(0,0,0,0.8)] overflow-hidden">
-          {/* Internal Glow */}
-          <div className="absolute top-0 left-1/2 -translate-x-1/2 w-1/2 h-1 bg-gradient-to-r from-transparent via-accent to-transparent opacity-50"></div>
+        <div className="rated-glow-card relative overflow-hidden rounded-2xl border border-white/15 bg-surface/90 p-8 shadow-2xl backdrop-blur-md sm:p-10">
+          <CyberCorner position="top-left" />
+          <CyberCorner position="top-right" />
+          <CyberCorner position="bottom-left" />
+          <CyberCorner position="bottom-right" />
 
-          <div className="flex flex-col items-center text-center mb-12">
-            <motion.div
-              whileHover={{ rotate: 360 }}
-              transition={{ duration: 1, ease: "circOut" }}
-              className="w-20 h-20 bg-background border border-white/10 rounded-3xl flex items-center justify-center mb-8 relative group"
-            >
-              <div className="absolute inset-0 bg-accent/20 blur-xl opacity-0 group-hover:opacity-100 transition-opacity"></div>
-              <img src="/src/assets/favicon.svg" className="w-12 h-12 relative z-10" alt="Rated Icon" />
-            </motion.div>
+          <div className="mb-8 flex flex-col items-center text-center">
+            <div className="relative mb-6 flex h-16 w-16 items-center justify-center rounded-2xl border border-accent/40 bg-background/80 shadow-[0_0_24px_var(--color-accent-soft)]">
+              <ShieldCheck size={32} className="text-accent" aria-hidden="true" />
+            </div>
 
-            <h1 className="text-5xl font-display text-white tracking-[0.2em] mb-4">
-              SECURE <span className="text-accent underline decoration-accent/30 underline-offset-8">ACCESS</span>
+            <h1 className="text-4xl font-display font-black tracking-tight text-white uppercase sm:text-5xl">
+              Sign in to <span className="rated-text-glow">Rated</span>
             </h1>
-            <p className="text-gray-400 font-mono text-xs uppercase tracking-[0.3em]">
-              The Trusted Authority for CS2 Reputation
+            <p className="mt-3 max-w-xs text-sm leading-relaxed text-white/75">
+              Authenticate via official Steam OpenID. We never see or store your Steam password.
             </p>
           </div>
 
-          <div className="space-y-6 relative">
+          <div className="space-y-6">
+            {inviteRequired && (
+              <div className="space-y-2 rounded-xl border border-[var(--rg-accent)]/25 bg-[var(--rg-n-950)]/70 p-3.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 font-mono text-[11px] font-bold uppercase tracking-wider text-accent">
+                    <Ticket size={13} aria-hidden="true" />
+                    Closed Alpha Invite
+                  </span>
+                  <span className="font-mono text-[11px] text-muted">First-time sign-in</span>
+                </div>
+                <Field
+                  label="Invite code"
+                  isLabelHidden
+                  placeholder="Enter invite code (e.g. RATED-SQUAD)"
+                  autoComplete="one-time-code"
+                  value={inviteCode}
+                  onChange={setInviteCode}
+                />
+                <p className="font-mono text-[11px] text-muted">
+                  Already approved? You can leave this blank and sign in directly.
+                </p>
+              </div>
+            )}
+
             <AnimatePresence mode="wait">
               {!isConnecting ? (
-                <motion.button
-                  key="login-btn"
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  exit={{ opacity: 0, scale: 0.95 }}
-                  onClick={handleLogin}
-                  className="w-full flex items-center justify-center gap-4 bg-gradient-to-b from-[#1e232b] to-[#121418] hover:from-[#2a3039] hover:to-[#171a21] text-white py-6 rounded-2xl font-bold transition-all border border-white/10 hover:border-accent/50 shadow-xl group overflow-hidden relative"
-                >
-                  <div className="absolute inset-0 bg-accent/5 translate-y-full group-hover:translate-y-0 transition-transform duration-500"></div>
-                  <svg viewBox="0 0 24 24" className="w-7 h-7 fill-current text-white group-hover:text-accent transition-colors relative z-10">
-                    <path d="M11.979 0C5.353 0 0 5.353 0 11.979c0 4.88 2.922 9.08 7.151 10.97l2.128-6.19c-.48-.24-.92-.54-1.32-.88l-2.89 4.14c-1.85-1.74-3.02-4.22-3.02-6.99 0-5.26 4.28-9.54 9.54-9.54 5.26 0 9.54 4.28 9.54 9.54 0 5.26-4.28 9.54-9.54 9.54-1.63 0-3.17-.41-4.54-1.13l1.84-5.36c.86.37 1.8.58 2.79.58 3.94 0 7.14-3.2 7.14-7.14 0-3.94-3.2-7.14-7.14-7.14-3.94 0-7.14 3.2-7.14 7.14 0 .68.1 1.34.28 1.97l-2.88 4.13c-.4-.34-.84-.64-1.32-.88l2.13-6.19c4.23-1.89 7.15-6.09 7.15-10.97C23.958 5.353 18.605 0 11.979 0zm-4.83 14.86c-.83 0-1.5.67-1.5 1.5s.67 1.5 1.5 1.5 1.5-.67 1.5-1.5-.67-1.5-1.5-1.5zm9.66 0c-.83 0-1.5.67-1.5 1.5s.67 1.5 1.5 1.5 1.5-.67 1.5-1.5-.67-1.5-1.5-1.5z" />
-                  </svg>
-                  <span className="tracking-[0.15em] text-sm relative z-10">CONTINUE WITH STEAM</span>
-                </motion.button>
+                <motion.div key="login-btn" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
+                  <Action label="Continue with Steam" variant="primary" width="100%" onClick={handleLogin} icon={<Key size={18}/>} endContent={<ArrowRight size={16}/>}/>
+                </motion.div>
               ) : (
                 <motion.div
                   key="connecting"
-                  initial={{ opacity: 0, scale: 0.95 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  className="w-full flex flex-col items-center gap-6 py-8"
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  className="flex w-full flex-col items-center gap-4 py-3"
                 >
-                  <div className="flex gap-2">
+                  <div className="flex items-center gap-2">
                     {[0, 1, 2].map((i) => (
                       <motion.div
                         key={i}
-                        animate={{ height: [16, 32, 16], opacity: [0.3, 1, 0.3] }}
-                        transition={{ repeat: Infinity, duration: 1, delay: i * 0.2 }}
-                        className="w-1.5 bg-accent rounded-full"
+                        animate={{ transform: ['scaleY(0.4)', 'scaleY(1)', 'scaleY(0.4)'], opacity: [0.35, 1, 0.35] }}
+                        transition={{ repeat: Infinity, duration: 0.9, delay: i * 0.16, ease: 'easeInOut' }}
+                        className="h-6 w-1.5 origin-center rounded-full bg-accent"
                       />
                     ))}
                   </div>
-                  <p className="font-mono text-[10px] uppercase tracking-[0.4em] text-accent animate-pulse">
-                    Authenticating with Steam Network...
+                  <p className="font-mono text-xs uppercase tracking-widest text-accent">
+                    Redirecting to Steam…
                   </p>
                 </motion.div>
               )}
             </AnimatePresence>
 
-            {/* Verification Badges */}
-            <div className="grid grid-cols-3 gap-4 mt-8 opacity-40">
-              <div className="flex flex-col items-center gap-2">
-                <Lock className="w-5 h-5 text-gray-400" />
-                <span className="text-[8px] font-mono uppercase tracking-tighter">Encrypted</span>
+            <div className="grid grid-cols-3 gap-3 border-t border-white/10 pt-6 text-center">
+              <div className="flex flex-col items-center gap-1.5">
+                <Lock size={15} className="text-accent/80" aria-hidden="true" />
+                <span className="text-xs font-medium text-muted">Steam OpenID</span>
               </div>
-              <div className="flex flex-col items-center gap-2">
-                <Globe className="w-5 h-5 text-gray-400" />
-                <span className="text-[8px] font-mono uppercase tracking-tighter">Worldwide</span>
+              <div className="flex flex-col items-center gap-1.5">
+                <Eye size={15} className="text-ct" aria-hidden="true" />
+                <span className="text-xs font-medium text-muted">Read-Only</span>
               </div>
-              <div className="flex flex-col items-center gap-2">
-                <Cpu className="w-5 h-5 text-gray-400" />
-                <span className="text-[8px] font-mono uppercase tracking-tighter">Verified</span>
+              <div className="flex flex-col items-center gap-1.5">
+                <Zap size={15} className="text-success" aria-hidden="true" />
+                <span className="text-xs font-medium text-muted">Auto Sync</span>
               </div>
             </div>
           </div>
         </div>
 
-        <div className="text-center mt-8">
-          <p className="text-[10px] text-gray-600 font-mono tracking-widest leading-loose uppercase">
-            By accessing this terminal, you authorize Rated.gg to retrieve your public <br />
-            Steam Community identifiers for reputation mapping.
-          </p>
-        </div>
+        <p className="mt-6 text-center text-xs text-muted">
+          Powered by Steam Web API. Not affiliated with Valve Corporation.
+        </p>
       </motion.div>
     </div>
   );

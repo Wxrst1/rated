@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" width="20" height="20">
+  <path d="M10,1 L17,1 L17,13 Q10,17 10,17 Q10,17 3,13 L3,1 Z" fill="#0a0a0a" stroke="#f5c842" stroke-width="1.2"/>
+  <path d="M10,3 L15.5,3 L15.5,12 Q10,15.5 10,15.5 Q10,15.5 4.5,12 L4.5,3 Z" fill="none" stroke="#f5c842" stroke-width="0.5" opacity="0.3"/>
+  <text x="10" y="11.5" fill="#f5c842" font-family="sans-serif" font-weight="700" font-size="8" text-anchor="middle">R</text>
+  <line x1="3" y1="1" x2="5.5" y2="1" stroke="#f5c842" stroke-width="1.2"/>
+  <line x1="3" y1="1" x2="3" y2="3.5" stroke="#f5c842" stroke-width="1.2"/>
+  <line x1="17" y1="1" x2="14.5" y2="1" stroke="#f5c842" stroke-width="1.2"/>
+  <line x1="17" y1="1" x2="17" y2="3.5" stroke="#f5c842" stroke-width="1.2"/>
+  <circle cx="10" cy="16" r="1" fill="#f5c842"/>
+</svg>

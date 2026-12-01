@@ -1,0 +1,75 @@
+/* rated.gg v2 — tokens de cor. Gerado a partir de palette.py */
+:root {
+  /* neutros Midnight */
+  --rg-n-950: #060A11;
+  --rg-n-900: #0B111B;
+  --rg-n-850: #101826;
+  --rg-n-800: #152033;
+  --rg-n-700: #1E2B42;
+  --rg-n-600: #2E3F5C;
+  --rg-n-500: #4A5C7A;
+  --rg-n-400: #7F92B0;
+  --rg-n-300: #A3B2CA;
+  --rg-n-200: #C9D3E3;
+  --rg-n-100: #E4EAF4;
+  --rg-n-50: #F3F6FB;
+  /* lime (marca) */
+  --rg-lime-50: #F6FFD6;
+  --rg-lime-100: #ECFFA6;
+  --rg-lime-200: #DEFF6E;
+  --rg-lime-300: #D2FB45;
+  --rg-lime-400: #C5F82A;
+  --rg-lime-500: #A8DA17;
+  --rg-lime-600: #82B00C;
+  --rg-lime-700: #4D6F00;
+  --rg-lime-800: #3A5400;
+  --rg-lime-900: #273800;
+  /* semânticas: só para resultado e desempenho */
+  --rg-good: #3EDCA1;
+  --rg-good-soft: rgba(62,220,161,0.14);
+  --rg-bad: #FF5C6C;
+  --rg-bad-soft: rgba(255,92,108,0.14);
+  --rg-warn: #F5C451;
+  --rg-warn-soft: rgba(245,196,81,0.14);
+  --rg-info: #5B8CFF;
+  --rg-info-soft: rgba(91,140,255,0.14);
+  --rg-special: #A98BFF;
+  --rg-special-soft: rgba(169,139,255,0.14);
+  /* níveis: só com a forma da badge */
+  --rg-tier-bronze: #D08A57;
+  --rg-tier-silver: #B4BECC;
+  --rg-tier-gold: #F5C451;
+  --rg-tier-platinum: #5FE0F0;
+  --rg-tier-diamond: #5B8CFF;
+  /* gráficos: máx. 5 séries */
+  --rg-series-1: #C5F82A;
+  --rg-series-2: #5B8CFF;
+  --rg-series-3: #F5C451;
+  --rg-series-4: #FF7AB8;
+  --rg-series-5: #5FE0F0;
+  /* escala de rating (mau → bom) */
+  --rg-rating-1: #FF5C6C;
+  --rg-rating-2: #E58A7A;
+  --rg-rating-3: #7F92B0;
+  --rg-rating-4: #6FD9B5;
+  --rg-rating-5: #3EDCA1;
+  /* aliases (tema escuro, por defeito) */
+  --rg-bg: var(--rg-n-900);
+  --rg-surface: var(--rg-n-850);
+  --rg-surface-2: var(--rg-n-800);
+  --rg-border: var(--rg-n-700);
+  --rg-border-strong: var(--rg-n-600);
+  --rg-text: var(--rg-n-50);
+  --rg-text-2: var(--rg-n-300);
+  --rg-text-3: var(--rg-n-400);
+  --rg-accent: var(--rg-lime-400);
+  --rg-accent-hover: var(--rg-lime-300);
+  --rg-on-accent: var(--rg-n-950);
+}
+
+[data-theme="light"] {
+  --rg-bg: #F3F6FB; --rg-surface: #FFFFFF; --rg-surface-2: #F3F6FB;
+  --rg-border: #DCE3EE; --rg-text: #0B111B; --rg-text-2: #52617B; --rg-text-3: #52617B;
+  --rg-accent: var(--rg-lime-400); --rg-on-accent: var(--rg-n-950);
+  --rg-accent-text: #4D6F00; /* lime legível sobre claro */
+}

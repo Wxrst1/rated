@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "generatedAt": "2026-11-30T21:12:28.242Z",
+  "evidenceVersion": 1,
+  "policyVersion": 1,
+  "status": "reference-ready",
+  "coverage": {
+    "matches": 115,
+    "players": 856,
+    "duels": 16149
+  },
+  "minimum": {
+    "matches": 50,
+    "players": 30,
+    "duels": 2000
+  },
+  "reactionMs": {
+    "samples": 16149,
+    "p10": 171.875,
+    "median": 359.375,
+    "p90": 578.125
+  },
+  "preaimDegrees": {
+    "samples": 15574,
+    "p10": 0.5469133527607097,
+    "median": 2.138593237028989,
+    "p90": 8.73463177237776
+  },
+  "calibration": "unlabelled-experimental",
+  "independentlyValidated": false,
+  "limitations": [
+    "Not a cheat classifier or probability",
+    "Rank/map/skill differences are not controlled",
+    "Includes the indexed cohort; not an independent benchmark",
+    "Geometry and visibility are parser approximations"
+  ],
+  "window": "latest-500-matches"
+}

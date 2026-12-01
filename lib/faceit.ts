@@ -9,7 +9,7 @@ const headers = {
 export async function findFaceitByName(nickname: string) {
   if (!FACEIT_API_KEY) throw new Error("FACEIT_API_KEY not found in environment");
   
-  const res = await fetch(`${BASE_URL}/players?nickname=${nickname}&game=cs2`, { headers });
+  const res = await fetch(`${BASE_URL}/players?nickname=${encodeURIComponent(nickname)}&game=cs2`, { headers });
   if (!res.ok) return null;
   
   const data = await res.json();
@@ -24,7 +24,7 @@ export async function findFaceitByName(nickname: string) {
 }
 
 export async function getFaceitStats(faceitId: string) {
-  const res = await fetch(`${BASE_URL}/players/${faceitId}/stats/cs2`, { headers });
+  const res = await fetch(`${BASE_URL}/players/${encodeURIComponent(faceitId)}/stats/cs2`, { headers });
   if (!res.ok) return null;
   
   const data = await res.json();
@@ -41,7 +41,8 @@ export async function getFaceitStats(faceitId: string) {
 }
 
 export async function getMatchHistory(faceitId: string, limit: number = 20) {
-  const res = await fetch(`${BASE_URL}/players/${faceitId}/history?game=cs2&limit=${limit}`, { headers });
+  const safeLimit = Math.min(100, Math.max(1, Math.trunc(Number(limit) || 20)));
+  const res = await fetch(`${BASE_URL}/players/${encodeURIComponent(faceitId)}/history?game=cs2&limit=${safeLimit}`, { headers });
   if (!res.ok) return [];
   
   const data = await res.json();
@@ -68,7 +69,7 @@ export async function getMatchHistory(faceitId: string, limit: number = 20) {
 }
 
 export async function getMatchDetails(matchId: string) {
-  const res = await fetch(`${BASE_URL}/matches/${matchId}/stats`, { headers });
+  const res = await fetch(`${BASE_URL}/matches/${encodeURIComponent(matchId)}/stats`, { headers });
   if (!res.ok) return null;
   return res.json();
 }

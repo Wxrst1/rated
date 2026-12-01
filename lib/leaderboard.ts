@@ -92,7 +92,8 @@ export async function getRegionalLeaderboard(region: Region, limit = 100) {
 
 async function fetchLeaderboard(lbname: string, limit: number) {
   try {
-    const url = `https://api.steampowered.com/ICSGOServers_730/GetLeaderboardEntries/v1?format=json&lbname=${lbname}&rangestart=1&rangeend=${limit}`;
+    const safeLimit = Math.min(1000, Math.max(1, Math.trunc(Number(limit) || 100)));
+    const url = `https://api.steampowered.com/ICSGOServers_730/GetLeaderboardEntries/v1?format=json&lbname=${encodeURIComponent(lbname)}&rangestart=1&rangeend=${safeLimit}`;
     const res = await fetch(url);
     if (!res.ok) throw new Error("Valve API Failure");
     
@@ -122,7 +123,8 @@ export async function getFaceitLeaderboard(region = 'EU', limit = 100) {
   
   try {
     // Correct Faceit V4 Path
-    const url = `https://open.faceit.com/data/v4/rankings/games/cs2/regions/${region}?limit=${limit}`;
+    const safeLimit = Math.min(100, Math.max(1, Math.trunc(Number(limit) || 100)));
+    const url = `https://open.faceit.com/data/v4/rankings/games/cs2/regions/${encodeURIComponent(region)}?limit=${safeLimit}`;
     const res = await fetch(url, {
       headers: { 'Authorization': `Bearer ${FACEIT_API_KEY}` }
     });

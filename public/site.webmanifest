@@ -1,0 +1,21 @@
+{
+  "name": "Rated",
+  "short_name": "Rated",
+  "icons": [
+    {
+      "src": "/favicon.svg?v=b-slant",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "/apple-touch-icon.png?v=b-slant",
+      "sizes": "180x180",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ],
+  "theme_color": "#0A0C10",
+  "background_color": "#0A0C10",
+  "display": "standalone"
+}

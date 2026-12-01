@@ -1,6 +1,12 @@
 import Redis from 'ioredis';
 
-const redisUrl = "redis://default:hyGIAYdfrnOU41bDVBe93qlVLPLpCDrj@redis-18187.c311.eu-central-1-1.ec2.cloud.redislabs.com:18187";
+import 'dotenv/config';
+
+const redisUrl = process.env.REDIS_URL;
+if (!redisUrl) {
+  console.error('REDIS_URL is missing in .env');
+  process.exit(1);
+}
 
 async function checkRedis() {
   const redis = new Redis(redisUrl);

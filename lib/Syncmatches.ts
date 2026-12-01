@@ -14,12 +14,14 @@
 import * as dotenv from 'dotenv'
 dotenv.config({ path: '.env.local' })
 
-import { crawlShareCodes, getUnprocessedCodes, markCodeProcessed } from '../lib/matchCrawler'
+import { crawlShareCodes, markCodeProcessed } from '../lib/matchCrawler'
 import { initSteamBot, getDemoInfo, downloadDemo, disconnectBot } from '../lib/demoDownloader'
 import { parseDemo } from '../lib/demoParser'
 import { saveMatch } from '../lib/matchSaver'
 import supabase from '../lib/supabase'
 import { unlinkSync, existsSync } from 'fs'
+import * as csgoSharecode from 'csgo-sharecode'
+const decode = (csgoSharecode as any).decode || (csgoSharecode as any).default?.decode
 
 // ── Config — change these for testing ────────────────────────────────────────
 const TEST_STEAM_ID = process.env.TEST_STEAM_ID || ''
@@ -59,7 +61,6 @@ async function main() {
   }
 
   console.log(`✅ Found player: ${player.steam_id}`)
-  console.log(`   Auth code: ${player.auth_code}`)
   console.log(`   Last share code: ${player.latest_match_id}\n`)
 
   // ── Step 2: Crawl new share codes ──────────────────────────────────────────
@@ -72,7 +73,10 @@ async function main() {
   console.log(`✅ Found ${newCodes.length} new share codes\n`)
 
   // ── Step 3: Get all unprocessed codes ─────────────────────────────────────
-  const unprocessed = await getUnprocessedCodes(player.steam_id)
+  const { data: pending, error: pendingError } = await supabase.from('user_share_codes')
+    .select('share_code').eq('steam_id', player.steam_id).eq('processed', false)
+  if (pendingError) throw pendingError
+  const unprocessed = (pending || []).map(row => row.share_code)
   console.log(`📦 ${unprocessed.length} codes to process\n`)
 
   if (unprocessed.length === 0) {
@@ -106,11 +110,12 @@ async function main() {
       let demoPath: string | null = null
       let demoUrl: string | undefined
       let playedAt: Date | undefined
+      let demoInfo: any = null
 
       if (!SKIP_DEMO_DOWNLOAD) {
         // Get demo info from Game Coordinator
         console.log('  📡 Requesting match info from GC...')
-        const demoInfo = await getDemoInfo(shareCode)
+        demoInfo = await getDemoInfo(shareCode)
 
         if (!demoInfo) {
           console.warn('  ⚠️  Could not get demo info, skipping')
@@ -158,16 +163,32 @@ async function main() {
         const d = p.deaths.toString().padStart(3)
         const a = p.assists.toString().padStart(3)
         const hs = `${p.hsPercent.toFixed(0)}%`.padStart(5)
-        const adr = p.adr.toFixed(1).padStart(6)
-        const rating = p.rating.toFixed(3).padStart(7)
-        const kast = `${p.kast.toFixed(0)}%`.padStart(6)
+        const adr = (p.adr?.toFixed(1) ?? '—').padStart(6)
+        const rating = (p.rating?.toFixed(3) ?? '—').padStart(7)
+        const kast = (p.kast == null ? '—' : `${p.kast.toFixed(0)}%`).padStart(6)
         console.log(`  ${name} |${k} |${d} |${a} | ${hs} | ${adr} | ${rating} | ${kast} | ${p.result}`)
       }
       console.log('  ' + '─'.repeat(90))
 
       // Save to Supabase
       console.log('\n  💾 Saving to Supabase...')
-      const matchId = await saveMatch(shareCode, parsed, demoUrl, playedAt)
+      
+      const matchIdentity = {
+        matchId: demoInfo.matchId,
+        outcomeId: (decode(shareCode) as any).outcomeId.toString(),
+        tokenId: (decode(shareCode) as any).tokenId.toString()
+      }
+
+      const matchId = await saveMatch(
+        shareCode, 
+        parsed, 
+        demoUrl, 
+        playedAt,
+        matchIdentity,
+        demoInfo.premierRatings,
+        undefined,
+        demoInfo.gameMode
+      )
 
       if (matchId) {
         console.log(`  ✅ Saved! Match ID: ${matchId}`)

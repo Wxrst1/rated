@@ -1,0 +1,262 @@
+{
+  "body": {
+    "profile": {
+      "steamId": "76561198000000001",
+      "name": "Fixture player",
+      "avatar": "avatar.png",
+      "steamLevel": 5,
+      "banCheckAvailable": true,
+      "isBanned": false,
+      "perMapRanks": [],
+      "premierRating": 12000,
+      "computedStats": {
+        "hs": 40,
+        "kd": 2,
+        "accuracy": 20,
+        "adr": "90.0",
+        "hltv": "1.2"
+      },
+      "steamid": "76561198000000001",
+      "personaname": "Fixture player",
+      "avatarfull": "avatar.png",
+      "player_level": 5
+    },
+    "user": {
+      "registered": true,
+      "syncConfigured": true,
+      "isRegistered": true,
+      "premierRating": 12000,
+      "perMapRanks": [],
+      "msrByMap": [
+        {
+          "map": "de_cache",
+          "msr": null,
+          "matchCount": 2
+        }
+      ],
+      "stats": {
+        "kd": 2,
+        "hs": 40,
+        "adr": 90,
+        "kast": 75,
+        "accuracy": 20,
+        "ttd": null,
+        "reaction": null,
+        "chp": null,
+        "preaim": null,
+        "rating": 1.2,
+        "avgTeamDamage": 0,
+        "toxicMessagesTotal": 0,
+        "total_kills": 40,
+        "wallbang": 0,
+        "smoke": 0,
+        "multiKills": {
+          "k3": 0,
+          "k4": 0,
+          "k5": 0
+        },
+        "clutches": {
+          "v1": 0,
+          "v2": 0,
+          "v3": 0,
+          "v4": 0,
+          "v5": 0
+        },
+        "winRate": 100,
+        "hsPercent": 40,
+        "totalMatches": 3,
+        "totalWins": 2,
+        "totalLosses": 0,
+        "totalTies": 0,
+        "mapStats": [
+          {
+            "map": "de_cache",
+            "wins": 2,
+            "losses": 0,
+            "ties": 0,
+            "avgRating": 1.2,
+            "matches": 2
+          },
+          {
+            "map": "de_dust2",
+            "wins": 0,
+            "losses": 0,
+            "ties": 1,
+            "avgRating": 0,
+            "matches": 1
+          }
+        ],
+        "recentForm": [
+          1,
+          1
+        ],
+        "leetifyRating": "0.20",
+        "worldRank": 0,
+        "inventoryValue": "Private",
+        "collectibles": "0"
+      },
+      "forensic": {
+        "score": null,
+        "accountStatus": "NO_BAN_REPORTED",
+        "anomalies": [],
+        "reviewSignals": {
+          "version": 1,
+          "calibration": "experimental",
+          "status": "insufficient-evidence",
+          "eligibleMatches": 0,
+          "duels": 0,
+          "excludedMatches": 2,
+          "requiredMatches": 10,
+          "requiredDuels": 100,
+          "flags": []
+        }
+      }
+    },
+    "matches": [
+      {
+        "id": "pending",
+        "shareCode": "CSGO-Abcde-Fghij-Klmno-Pqrst-Uvwxy",
+        "map": "de_dust2",
+        "gameMode": "premier",
+        "status": "ANALYSIS_UNAVAILABLE",
+        "retryAvailable": true,
+        "time": 1794484800,
+        "kills": 0,
+        "deaths": 0,
+        "assists": 0,
+        "adr": 0,
+        "rating": 0,
+        "score": "13–10",
+        "result": "TBD",
+        "source": "CRAWLER"
+      },
+      {
+        "id": "m2",
+        "shareCode": "code-m2",
+        "map": "de_cache",
+        "gameMode": "premier",
+        "time": 1794398400,
+        "result": "WIN",
+        "score": "13–10",
+        "kills": 20,
+        "deaths": 10,
+        "assists": 4,
+        "adr": 90,
+        "kast": 75,
+        "rating": 1.2,
+        "premierRating": 12000,
+        "hs": "40%",
+        "hsPercent": 40,
+        "accuracy": 20,
+        "ttd": 500,
+        "reaction": 300,
+        "chp": 7,
+        "preaim": null,
+        "wallbangKills": null,
+        "smokeKills": null,
+        "multiKills": {
+          "k3": 0,
+          "k4": 0,
+          "k5": 0
+        },
+        "clutches": {
+          "v1": 0,
+          "v2": 0,
+          "v3": 0,
+          "v4": 0,
+          "v5": 0
+        },
+        "weaponStats": {},
+        "utilityStats": null,
+        "reviewEvidence": null,
+        "metricQuality": null,
+        "source": "INTERNAL"
+      },
+      {
+        "id": "m1",
+        "shareCode": "code-m1",
+        "map": "de_cache",
+        "gameMode": "premier",
+        "time": 1794312000,
+        "result": "WIN",
+        "score": "13–8",
+        "kills": 20,
+        "deaths": 10,
+        "assists": 4,
+        "adr": 90,
+        "kast": 75,
+        "rating": 1.2,
+        "premierRating": 12000,
+        "hs": "40%",
+        "hsPercent": 40,
+        "accuracy": 20,
+        "ttd": 500,
+        "reaction": 300,
+        "chp": 7,
+        "preaim": null,
+        "wallbangKills": null,
+        "smokeKills": null,
+        "multiKills": {
+          "k3": 0,
+          "k4": 0,
+          "k5": 0
+        },
+        "clutches": {
+          "v1": 0,
+          "v2": 0,
+          "v3": 0,
+          "v4": 0,
+          "v5": 0
+        },
+        "weaponStats": {},
+        "utilityStats": null,
+        "reviewEvidence": null,
+        "metricQuality": null,
+        "source": "INTERNAL"
+      }
+    ],
+    "encounters": [
+      {
+        "steamId": "76561198000000002",
+        "name": "Fixture teammate",
+        "avatar": "other.png",
+        "premierRating": 12000,
+        "matches": 2,
+        "together": 1,
+        "against": 1,
+        "winsTogether": 1,
+        "winRateTogether": 100,
+        "avgRating": 1.2
+      }
+    ],
+    "social": {
+      "commends_friendly": 0,
+      "commends_teacher": 0,
+      "commends_leader": 0,
+      "trust": {
+        "score": null,
+        "total": 0,
+        "positive": 0
+      },
+      "behavioral": {
+        "score": 100,
+        "anomalies": [],
+        "label": "CLEAN"
+      }
+    }
+  },
+  "queries": [
+    "players:",
+    "players:*",
+    "players:undefined",
+    "reputation_scores:*",
+    "player_match_stats:id",
+    "player_match_stats:match_id, result, kills, deaths, assists, first_kills, first_deaths, adr, kast, headshots, hs_percent, accuracy, shots_fired, rating, premier_rating_after, team_number, team_group, avg_time_to_damage, avg_reaction_time, avg_crosshair_dist, preaim_percent, wallbang_kills, smoke_kills, clutch_1v1, clutch_1v2, clutch_1v3, clutch_1v4, clutch_1v5, kills_3, kills_4, kills_5",
+    "matches:id, map, played_at, score_team1, score_team2, match_id, share_code, game_mode, tick_rate, server_region, match_duration, round_history",
+    "user_share_codes:share_code, created_at, processed, fail_reason",
+    "matches:id, share_code, map, played_at, game_mode, score_team1, score_team2",
+    "player_match_stats:rating, kd, adr, kast, matches(map)",
+    "player_match_stats:kills, wallbang_kills, smoke_kills, clutch_1v1, clutch_1v2, clutch_1v3, clutch_1v4, clutch_1v5, kills_3, kills_4, kills_5",
+    "player_match_stats:match_id, steam_id, team_group, rating, premier_rating_after"
+  ]
+}

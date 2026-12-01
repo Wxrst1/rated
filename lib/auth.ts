@@ -9,7 +9,7 @@ export async function claimGhostProfile(
     .from('ghost_profiles')
     .select('total_matches')
     .eq('steam_id', steamId)
-    .single()
+    .maybeSingle()
 
   if (!ghost) return { claimed: false, matchCount: 0 }
 
@@ -30,15 +30,17 @@ export async function claimGhostProfile(
 }
 
 export async function onUserRegister(profile: any) {
-  const steamId = profile.id;
+  const steamId = profile.id || profile._json?.steamid;
+  if (!steamId) throw new Error('Missing Steam ID on profile');
   
   // 1. Create or update user
   const { data: user, error } = await supabase
     .from('players')
     .upsert({
        steam_id: steamId,
-       name: profile.displayName,
-       avatar: profile.photos?.[0]?.value
+       name: profile.displayName || profile._json?.personaname || `Player_${String(steamId).slice(-4)}`,
+       avatar: profile.photos?.[0]?.value || profile._json?.avatarfull || null,
+       is_registered: true
     }, { onConflict: 'steam_id' })
     .select()
     .single()

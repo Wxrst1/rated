@@ -1,0 +1,146 @@
+{
+  "retrievedAt": "2026-11-23T03:09:34.709Z",
+  "attribution": "Map artwork belongs to Valve and respective map authors; provided through MurkyYT/cs2-map-icons. Not software under a new asset licence.",
+  "assets": [
+    {
+      "map": "de_cache",
+      "kind": "thumbnails",
+      "source": "https://raw.githubusercontent.com/MurkyYT/cs2-map-icons/main/images/thumbs/de_cache_1_png.png",
+      "sourceSha256": "9fa28c1d41fad41374f70fb33c9c38919e5558ca56ee4fc6f027ec7e74e5bce1",
+      "file": "public/maps/thumbnails/de_cache.webp"
+    },
+    {
+      "map": "de_cache",
+      "kind": "icons",
+      "source": "https://raw.githubusercontent.com/MurkyYT/cs2-map-icons/main/images/de_cache.png",
+      "sourceSha256": "06063829e0fa32cbfd6753a7247e6be3e74538145e44a5d3a7dc626ffea0a31c",
+      "file": "public/maps/icons/de_cache.webp"
+    },
+    {
+      "map": "de_mirage",
+      "kind": "thumbnails",
+      "source": "https://raw.githubusercontent.com/MurkyYT/cs2-map-icons/main/images/thumbs/de_mirage_1_png.png",
+      "sourceSha256": "0bdf09e04135e22631192b0a31b88bdd2afbadf11d50745d19c0a1e31ae07fd4",
+      "file": "public/maps/thumbnails/de_mirage.webp"
+    },
+    {
+      "map": "de_mirage",
+      "kind": "icons",
+      "source": "https://raw.githubusercontent.com/MurkyYT/cs2-map-icons/main/images/de_mirage.png",
+      "sourceSha256": "4016d82b8b263bd2951d8356cd1df430d4a6b51a755adf152015543f1d7746be",
+      "file": "public/maps/icons/de_mirage.webp"
+    },
+    {
+      "map": "de_dust2",
+      "kind": "thumbnails",
+      "source": "https://raw.githubusercontent.com/MurkyYT/cs2-map-icons/main/images/thumbs/de_dust2_1_png.png",
+      "sourceSha256": "21b370251067263a3089704000f7bba1744c5a5afef0a261cf1eec2be325dff2",
+      "file": "public/maps/thumbnails/de_dust2.webp"
+    },
+    {
+      "map": "de_dust2",
+      "kind": "icons",
+      "source": "https://raw.githubusercontent.com/MurkyYT/cs2-map-icons/main/images/de_dust2.png",
+      "sourceSha256": "7616b610553374e4fce77d774e1de21d382ea93a2a2c304a13167dc3dbe2fc73",
+      "file": "public/maps/icons/de_dust2.webp"
+    },
+    {
+      "map": "de_ancient",
+      "kind": "thumbnails",
+      "source": "https://raw.githubusercontent.com/MurkyYT/cs2-map-icons/main/images/thumbs/de_ancient_1_png.png",
+      "sourceSha256": "574e464d5385795dbefa17e7d4003ac302029e80b06e537899d51c26c859bf1c",
+      "file": "public/maps/thumbnails/de_ancient.webp"
+    },
+    {
+      "map": "de_ancient",
+      "kind": "icons",
+      "source": "https://raw.githubusercontent.com/MurkyYT/cs2-map-icons/main/images/de_ancient.png",
+      "sourceSha256": "cd1196d8aa6ea0974a8c97c0c25ceda0d45278df7d0cc49721f5ee02597784cf",
+      "file": "public/maps/icons/de_ancient.webp"
+    },
+    {
+      "map": "de_anubis",
+      "kind": "thumbnails",
+      "source": "https://raw.githubusercontent.com/MurkyYT/cs2-map-icons/main/images/thumbs/de_anubis_1_png.png",
+      "sourceSha256": "cb8d4ded519953859bc20e724f455fc3860d7c3cbfcb4fe8d5093be1adcc9625",
+      "file": "public/maps/thumbnails/de_anubis.webp"
+    },
+    {
+      "map": "de_anubis",
+      "kind": "icons",
+      "source": "https://raw.githubusercontent.com/MurkyYT/cs2-map-icons/main/images/de_anubis.png",
+      "sourceSha256": "e126ad5c0d7bc97e95b5247da45e06cbd30c87efe6a080c92271da48cd73d447",
+      "file": "public/maps/icons/de_anubis.webp"
+    },
+    {
+      "map": "de_nuke",
+      "kind": "thumbnails",
+      "source": "https://raw.githubusercontent.com/MurkyYT/cs2-map-icons/main/images/thumbs/de_nuke_1_png.png",
+      "sourceSha256": "6c56e85aeb3ad2107ab692e3a7402a8545b88eff80d319dfa0bf89493f007236",
+      "file": "public/maps/thumbnails/de_nuke.webp"
+    },
+    {
+      "map": "de_nuke",
+      "kind": "icons",
+      "source": "https://raw.githubusercontent.com/MurkyYT/cs2-map-icons/main/images/de_nuke.png",
+      "sourceSha256": "2af087c075fe874d3f6c8f553a7473177af205043815fbefd33c16e70e04829f",
+      "file": "public/maps/icons/de_nuke.webp"
+    },
+    {
+      "map": "de_inferno",
+      "kind": "thumbnails",
+      "source": "https://raw.githubusercontent.com/MurkyYT/cs2-map-icons/main/images/thumbs/de_inferno_1_png.png",
+      "sourceSha256": "b7de9411fb226b9acd71a1487083189164be28ba84236833d60d87a60f7cd625",
+      "file": "public/maps/thumbnails/de_inferno.webp"
+    },
+    {
+      "map": "de_inferno",
+      "kind": "icons",
+      "source": "https://raw.githubusercontent.com/MurkyYT/cs2-map-icons/main/images/de_inferno.png",
+      "sourceSha256": "d14644ad42bb121b486834a1e2f36601b4cf5e2706592e7b0f0066a318a75737",
+      "file": "public/maps/icons/de_inferno.webp"
+    },
+    {
+      "map": "de_overpass",
+      "kind": "thumbnails",
+      "source": "https://raw.githubusercontent.com/MurkyYT/cs2-map-icons/main/images/thumbs/de_overpass_1_png.png",
+      "sourceSha256": "6ec96b62ccf0fa9051f7e4adc8cacf489fe5670564b0b428b485918f9fb99653",
+      "file": "public/maps/thumbnails/de_overpass.webp"
+    },
+    {
+      "map": "de_overpass",
+      "kind": "icons",
+      "source": "https://raw.githubusercontent.com/MurkyYT/cs2-map-icons/main/images/de_overpass.png",
+      "sourceSha256": "73f27a0a3c6e28be46997e8f8e79d3eab687f763dfbd41762cbdad554cfa2280",
+      "file": "public/maps/icons/de_overpass.webp"
+    },
+    {
+      "map": "de_vertigo",
+      "kind": "thumbnails",
+      "source": "https://raw.githubusercontent.com/MurkyYT/cs2-map-icons/main/images/thumbs/de_vertigo_1_png.png",
+      "sourceSha256": "f63d0fdfef7825449f1f5ed3688a37d7845edc63c020a949834157447f119273",
+      "file": "public/maps/thumbnails/de_vertigo.webp"
+    },
+    {
+      "map": "de_vertigo",
+      "kind": "icons",
+      "source": "https://raw.githubusercontent.com/MurkyYT/cs2-map-icons/main/images/de_vertigo.png",
+      "sourceSha256": "0c56a22a2e32f6dc658fee5d2dbd812a54c5ba221b9dffb96623f77b3bbfb15e",
+      "file": "public/maps/icons/de_vertigo.webp"
+    },
+    {
+      "map": "de_train",
+      "kind": "thumbnails",
+      "source": "https://raw.githubusercontent.com/MurkyYT/cs2-map-icons/main/images/thumbs/de_train_1_png.png",
+      "sourceSha256": "c97dfa4a41306d7654ce9be93a1829f18901d419c071f005c7969f2e98207fcb",
+      "file": "public/maps/thumbnails/de_train.webp"
+    },
+    {
+      "map": "de_train",
+      "kind": "icons",
+      "source": "https://raw.githubusercontent.com/MurkyYT/cs2-map-icons/main/images/de_train.png",
+      "sourceSha256": "a3275ec86bb70f810baaa0a88bc183891cacaf0e76ea7365045dd586ec86b065",
+      "file": "public/maps/icons/de_train.webp"
+    }
+  ]
+}
