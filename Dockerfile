@@ -43,6 +43,8 @@ COPY --from=builder /app/worker.ts ./worker.ts
 COPY --from=builder /app/tsconfig.json ./tsconfig.json
 COPY --from=builder /app/server ./server
 COPY --from=builder /app/lib ./lib
+COPY --from=builder /app/src/lib ./src/lib
+COPY --from=builder /app/types ./types
 COPY --from=builder /app/scripts ./scripts
 COPY --from=builder /app/public ./public
 
