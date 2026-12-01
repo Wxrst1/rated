@@ -84,9 +84,11 @@ export function injectAnalyticsTags(
         );
     }
     if (snippets.length === 0) return html;
-    return html.includes('</head>')
-        ? html.replace('</head>', `    ${snippets.join('\n    ')}\n  </head>`)
-        : html;
+    return html.includes('<head>')
+        ? html.replace('<head>', `<head>\n    ${snippets.join('\n    ')}`)
+        : html.includes('</head>')
+            ? html.replace('</head>', `    ${snippets.join('\n    ')}\n  </head>`)
+            : html;
 }
 export function createServerStartup(app: Express, { production, PORT, supabase, initSteamBot, syncPlayers }: {
     production: boolean;
@@ -121,7 +123,7 @@ export function createServerStartup(app: Express, { production, PORT, supabase, 
             app.use(vite.middlewares);
         }
         else {
-            app.use(express.static('dist'));
+            app.use(express.static('dist', { index: false }));
             let cachedIndexHtml: string | null = null;
             const appUrl = process.env.APP_URL || `http://localhost:${PORT}`;
             app.get('*', (req, res) => {
