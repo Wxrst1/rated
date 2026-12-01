@@ -18,8 +18,8 @@ export const PERMISSIONS_POLICY = 'camera=(), microphone=(), geolocation=(), pay
 
 export function buildContentSecurityPolicy(production: boolean): string {
     const scriptSrc = production
-        ? "script-src 'self'"
-        : "script-src 'self' 'unsafe-inline' 'unsafe-eval'";
+        ? "script-src 'self' https://www.googletagmanager.com https://static.cloudflareinsights.com"
+        : "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://www.googletagmanager.com https://static.cloudflareinsights.com";
     const connectSrc = production
         ? "connect-src 'self' https:"
         : "connect-src 'self' ws: wss: http: https:";

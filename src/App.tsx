@@ -121,6 +121,38 @@ function ScrollToTop() {
   return null;
 }
 
+function AnalyticsTracker() {
+  const { pathname, search } = useLocation();
+
+  useEffect(() => {
+    const meta = document.querySelector<HTMLMetaElement>('meta[name="rated-ga-id"]');
+    const gaId = meta?.content?.trim();
+    if (!gaId) return;
+
+    const win = window as unknown as {
+      dataLayer?: unknown[];
+      gtag?: (...args: unknown[]) => void;
+      __ratedGaInitialized?: boolean;
+    };
+
+    if (!win.dataLayer) win.dataLayer = [];
+    if (!win.gtag) {
+      win.gtag = function gtag(...args: unknown[]) {
+        win.dataLayer!.push(args);
+      };
+    }
+    if (!win.__ratedGaInitialized) {
+      win.__ratedGaInitialized = true;
+      win.gtag('js', new Date());
+    }
+    win.gtag('config', gaId, {
+      page_path: `${pathname}${search}`,
+    });
+  }, [pathname, search]);
+
+  return null;
+}
+
 export default function App() {
   return (
     <Theme theme={ratedTheme} mode="dark">
@@ -129,6 +161,7 @@ export default function App() {
     <ToastProvider>
     <Router>
       <ScrollToTop />
+      <AnalyticsTracker />
       <CommandMenu />
       <div className="rated-site relative min-h-screen flex flex-col bg-background text-text">
         <div aria-hidden="true" className="rated-app-backdrop" />

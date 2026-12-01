@@ -60,6 +60,33 @@ export function injectOpenGraphMeta(html: string, reqPath: string, query: Record
 
     return html.includes('</head>') ? html.replace('</head>', `    ${tags}\n  </head>`) : html;
 }
+
+const GA_MEASUREMENT_ID_RE = /^G-[A-Z0-9]{4,20}$/i;
+const CF_ANALYTICS_TOKEN_RE = /^[a-f0-9]{16,64}$/i;
+
+export function injectAnalyticsTags(
+    html: string,
+    options: { gaMeasurementId?: string; cfAnalyticsToken?: string },
+): string {
+    const snippets: string[] = [];
+    const gaId = options.gaMeasurementId?.trim();
+    if (gaId && GA_MEASUREMENT_ID_RE.test(gaId)) {
+        snippets.push(
+            `<meta name="rated-ga-id" content="${escapeHtmlAttr(gaId)}" />`,
+            `<script async src="https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(gaId)}"></script>`,
+        );
+    }
+    const cfToken = options.cfAnalyticsToken?.trim();
+    if (cfToken && CF_ANALYTICS_TOKEN_RE.test(cfToken)) {
+        snippets.push(
+            `<script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token":"${cfToken}"}'></script>`,
+        );
+    }
+    if (snippets.length === 0) return html;
+    return html.includes('</head>')
+        ? html.replace('</head>', `    ${snippets.join('\n    ')}\n  </head>`)
+        : html;
+}
 export function createServerStartup(app: Express, { production, PORT, supabase, initSteamBot, syncPlayers }: {
     production: boolean;
     PORT: number;
@@ -101,7 +128,11 @@ export function createServerStartup(app: Express, { production, PORT, supabase, 
                     if (!cachedIndexHtml) {
                         cachedIndexHtml = fs.readFileSync(path.resolve('dist/index.html'), 'utf8');
                     }
-                    const html = injectOpenGraphMeta(cachedIndexHtml, req.path, req.query as Record<string, any>, appUrl);
+                    let html = injectOpenGraphMeta(cachedIndexHtml, req.path, req.query as Record<string, any>, appUrl);
+                    html = injectAnalyticsTags(html, {
+                        gaMeasurementId: process.env.GA_MEASUREMENT_ID,
+                        cfAnalyticsToken: process.env.CF_ANALYTICS_TOKEN,
+                    });
                     res.type('html').send(html);
                 } catch {
                     res.sendFile('dist/index.html', { root: '.' });

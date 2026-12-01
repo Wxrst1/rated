@@ -36,3 +36,7 @@ services:
         sync: false
       - key: DISCORD_BOT_TOKEN
         sync: false
+      - key: GA_MEASUREMENT_ID
+        sync: false
+      - key: CF_ANALYTICS_TOKEN
+        sync: false
