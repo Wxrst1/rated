@@ -90,8 +90,9 @@ export async function initSteamBot(): Promise<void> {
   botInitPromise = new Promise<void>((resolve, reject) => {
     const username = process.env.STEAM_BOT_USERNAME
     const password = process.env.STEAM_BOT_PASSWORD
+    const envRefreshToken = process.env.STEAM_BOT_REFRESH_TOKEN?.trim()
 
-    if (!username || !password) {
+    if (!envRefreshToken && (!username || !password)) {
       console.warn('[Bot] ⚠️ Bot credentials not set — demo downloads disabled')
       botInitPromise = null
       resolve()
@@ -177,15 +178,18 @@ export async function initSteamBot(): Promise<void> {
       ask()
     })
 
-    console.log(`[Bot] Logging in as ${username}...`)
+    console.log(`[Bot] Logging in as ${username || 'token-session'}...`)
     
-    // Check for saved refresh token from previous successful logins
-    const tokenPath = path.join(dataDir, `refreshToken_${username}.txt`)
+    // Check for saved refresh token from environment (cloud deploys) or disk
+    const tokenPath = path.join(dataDir, `refreshToken_${username || 'default'}.txt`)
     let logOnOptions: any = {}
     
-    if (fs.existsSync(tokenPath)) {
+    if (envRefreshToken) {
+       console.log(`[Bot] ♻️ Found STEAM_BOT_REFRESH_TOKEN in environment! Attempting passwordless login...`)
+       logOnOptions.refreshToken = envRefreshToken
+    } else if (fs.existsSync(tokenPath)) {
        console.log(`[Bot] ♻️ Found saved Session Token! Attempting passwordless login...`)
-       logOnOptions.refreshToken = fs.readFileSync(tokenPath, 'utf8')
+       logOnOptions.refreshToken = fs.readFileSync(tokenPath, 'utf8').trim()
     } else {
        logOnOptions.accountName = username
        logOnOptions.password = password
