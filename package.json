@@ -8,6 +8,7 @@
     "dev:nobot": "set SKIP_BOT=true && tsx watch server.ts",
     "start": "tsx server.ts",
     "worker": "tsx worker.ts",
+    "worker:once": "tsx scripts/sync_once.ts",
     "migrate": "tsx scripts/run_migrations.ts",
     "build": "vite build",
     "preview": "vite preview",

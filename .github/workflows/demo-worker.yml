@@ -1,0 +1,43 @@
+name: CS2 Demo Sync Worker
+
+on:
+  schedule:
+    - cron: '*/20 * * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: rated-demo-worker
+  cancel-in-progress: false
+
+jobs:
+  sync-demos:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run one-shot CS2 demo sync & parser (16 GB RAM)
+        env:
+          NODE_ENV: production
+          APP_URL: ${{ secrets.APP_URL }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          STEAM_API_KEY: ${{ secrets.STEAM_API_KEY }}
+          STEAM_BOT_USERNAME: ${{ secrets.STEAM_BOT_USERNAME }}
+          STEAM_BOT_PASSWORD: ${{ secrets.STEAM_BOT_PASSWORD }}
+          STEAM_BOT_REFRESH_TOKEN: ${{ secrets.STEAM_BOT_REFRESH_TOKEN }}
+          FACEIT_API_KEY: ${{ secrets.FACEIT_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          AI_PROVIDER: auto
+          SYNC_ONCE_MAX_MINUTES: '14'
+        run: npm run worker:once
