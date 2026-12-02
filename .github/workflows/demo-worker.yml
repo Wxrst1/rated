@@ -2,7 +2,8 @@ name: CS2 Demo Sync Worker
 
 on:
   schedule:
-    - cron: '*/20 * * * *'
+    - cron: '17 * * * *'
+    - cron: '47 * * * *'
   workflow_dispatch:
 
 concurrency:

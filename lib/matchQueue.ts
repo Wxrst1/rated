@@ -192,6 +192,10 @@ export async function queueUserSync(
 const MAX_METADATA_ATTEMPTS = 3
 
 export async function queueMatchAnalysis(shareCode: string, steamId: string, attempt = 1): Promise<void> {
+  if (process.env.SKIP_BOT === 'true') {
+    console.log(`[MetadataWorker] ⏩ SKIP_BOT=true: leaving ${shareCode} queued in DB for external demo worker.`)
+    return
+  }
   if (inFlightMetadata.has(shareCode)) return
   inFlightMetadata.add(shareCode)
 
@@ -554,28 +558,30 @@ async function recoverUnprocessedMatches() {
   } catch (e) {}
 }
 
-// Every 10 minutes: Heartbeat + Background Recovery
-setInterval(async () => {
-  await recoverUnprocessedMatches();
+// Every 10 minutes: Heartbeat + Background Recovery (only when Steam Bot is enabled on this host)
+if (process.env.SKIP_BOT !== 'true') {
+  setInterval(async () => {
+    await recoverUnprocessedMatches();
 
-  const c = crawlQ.getJobCounts()
-  const m = metaQ.getJobCounts()
-  const d = downloadQ.getJobCounts()
-  const p = parseQ.getJobCounts()
-  
-  const activeCrawls    = inFlightCrawl.size
-  const pendingDownloads = downloadAttempts.size
-  console.log(
-    `[HEARTBEAT] 💓 ` +
-    `Crawl: ${c.waiting}w/${c.active}a (${activeCrawls} unique players) | ` +
-    `Meta: ${m.waiting}w/${m.active}a | ` +
-    `Download: ${d.waiting}w/${d.active}a (${pendingDownloads} pending retry) | ` +
-    `Parse: ${p.waiting}w/${p.active}a`
-  )
-}, 600_000) // Reduced heartbeat frequency for cleaner logs, added recovery.
+    const c = crawlQ.getJobCounts()
+    const m = metaQ.getJobCounts()
+    const d = downloadQ.getJobCounts()
+    const p = parseQ.getJobCounts()
+    
+    const activeCrawls    = inFlightCrawl.size
+    const pendingDownloads = downloadAttempts.size
+    console.log(
+      `[HEARTBEAT] 💓 ` +
+      `Crawl: ${c.waiting}w/${c.active}a (${activeCrawls} unique players) | ` +
+      `Meta: ${m.waiting}w/${m.active}a | ` +
+      `Download: ${d.waiting}w/${d.active}a (${pendingDownloads} pending retry) | ` +
+      `Parse: ${p.waiting}w/${p.active}a`
+    )
+  }, 600_000) // Reduced heartbeat frequency for cleaner logs, added recovery.
 
-// Trigger recovery immediately on load
-recoverUnprocessedMatches();
+  // Trigger recovery immediately on load
+  recoverUnprocessedMatches();
+}
 
 export function getDownloadRetryCount() {
   return downloadAttempts.size
