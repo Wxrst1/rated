@@ -15,7 +15,15 @@ services:
       - key: AI_PROVIDER
         value: auto
       - key: SKIP_BOT
+        value: "false"
+      - key: ENABLE_STEAM_MATCH_DM
         value: "true"
+      - key: STEAM_BOT_USERNAME
+        sync: false
+      - key: STEAM_BOT_PASSWORD
+        sync: false
+      - key: STEAM_BOT_REFRESH_TOKEN
+        sync: false
       - key: APP_URL
         sync: false
       - key: STEAM_API_KEY
