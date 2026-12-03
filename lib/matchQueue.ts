@@ -200,15 +200,20 @@ export async function triggerExternalDemoWorker(reason = 'pending-matches'): Pro
   if (!token || !repo) return false
   if (Date.now() - lastWorkerDispatchAt < WORKER_DISPATCH_COOLDOWN_MS) return false
 
+  // Claim cooldown synchronously BEFORE any await so concurrent calls never fire duplicate dispatches
+  lastWorkerDispatchAt = Date.now()
+
   try {
     const { count, error } = await supabase
       .from('user_share_codes')
       .select('share_code', { count: 'exact', head: true })
       .eq('processed', false)
 
-    if (error || !count || count <= 0) return false
+    if (error || !count || count <= 0) {
+      lastWorkerDispatchAt = 0
+      return false
+    }
 
-    lastWorkerDispatchAt = Date.now()
     // Cleanly log off Render's Steam Bot BEFORE GitHub Actions starts so Steam never throws LoggedInElsewhere
     pauseSteamBotForWorker(15 * 60 * 1000)
     await new Promise((r) => setTimeout(r, 2000))

@@ -112,8 +112,9 @@ function ExpandedTeamTable({
         </span>
       </div>
 
-      {/* CSS Grid layout (avoids inheriting .dense-match-history table cell padding & eliminates horizontal clipping) */}
-      <div className="font-mono text-xs">
+      {/* CSS Grid layout inside horizontal scroll wrapper so 375px phones never clip columns */}
+      <div className="overflow-x-auto">
+      <div className="min-w-[440px] font-mono text-xs">
         <div className="grid grid-cols-[minmax(120px,1.5fr)_68px_42px_26px_26px_26px_34px_40px_38px] items-center gap-1 border-b border-white/10 bg-white/[0.02] px-3 py-2 text-[11px] font-semibold uppercase tracking-wider text-[var(--rg-text-3)]">
           <span>Player</span>
           <span className="text-center">Rank</span>
@@ -215,6 +216,7 @@ function ExpandedTeamTable({
           })}
         </div>
       </div>
+      </div>
     </div>
   );
 }
@@ -283,6 +285,150 @@ export default function DenseMatchTable({
 
   return (
     <section className="dense-match-history" aria-label="Match statistics">
+      {/* Native mobile card list (< 768px) — zero horizontal scrolling, touch-friendly targets */}
+      <div className="divide-y divide-white/10 md:hidden">
+        {visibleRows.map((m) => {
+          const open = canOpenMatch(m.id, m.status);
+          const image = getMapThumbnail(m.map);
+          const target = '/match/' + encodeURIComponent(m.id);
+          const ready = !['SYNCING', 'ANALYSIS_UNAVAILABLE'].includes(m.status || '') && m.result !== 'TBD';
+          const numeric = (value: unknown, digits = 0, suffix = '') =>
+            ready && typeof value === 'number' && Number.isFinite(value) ? value.toFixed(digits) + suffix : '—';
+          const time = historyValue(m, 'date');
+          const date = typeof time === 'number' ? new Date(time) : null;
+          const premier =
+            (m.gameMode || m.game_mode)?.toLowerCase() === 'premier' && Number(m.premierRating) > 100
+              ? Number(m.premierRating)
+              : null;
+          const shareCode = m.shareCode || m.share_code || null;
+          const isCopied = copiedId === m.id;
+          const state = { from, playerSteamId };
+          const resultLower = m.result?.toLowerCase();
+          const resultBadgeClass =
+            resultLower === 'win'
+              ? 'border-[var(--rg-good)]/35 bg-[var(--rg-good)]/12 text-[var(--rg-good)]'
+              : resultLower === 'loss'
+                ? 'border-[var(--rg-bad)]/35 bg-[var(--rg-bad)]/12 text-[var(--rg-bad)]'
+                : 'border-white/15 bg-white/[0.05] text-[var(--rg-text-2)]';
+
+          return (
+            <article key={m.id} className="relative overflow-hidden bg-[var(--rg-surface)]/80 px-3.5 py-3">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex min-w-0 items-center gap-2.5">
+                  {image && (
+                    <img
+                      src={image}
+                      alt=""
+                      loading="lazy"
+                      className="h-9 w-12 shrink-0 rounded-md border border-white/10 object-cover"
+                    />
+                  )}
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5">
+                      {open ? (
+                        <Link
+                          to={target}
+                          state={state}
+                          className="truncate font-display text-sm font-bold text-white hover:text-[var(--rg-accent)]"
+                        >
+                          {mapName(m.map)}
+                        </Link>
+                      ) : (
+                        <span className="truncate font-display text-sm font-bold text-[var(--rg-text-2)]">
+                          {mapName(m.map)}
+                        </span>
+                      )}
+                      <MatchAceBadge count={m.multiKills?.k5} />
+                    </div>
+                    <div className="mt-0.5 flex flex-wrap items-center gap-1.5 font-mono text-[11px] text-[var(--rg-text-3)]">
+                      <span className="capitalize">{m.gameMode || m.game_mode || '—'}</span>
+                      <span>·</span>
+                      <span>{date ? getRelativeTime(date) : '—'}</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex shrink-0 items-center gap-1.5">
+                  {premier && (
+                    <span
+                      className="font-mono text-[11px] font-bold tabular-nums"
+                      style={{ color: getPremierColor(premier) }}
+                    >
+                      {premier.toLocaleString('en-US')}
+                    </span>
+                  )}
+                  <span
+                    className={`inline-flex items-center gap-1 rounded-md border px-2 py-1 font-mono text-xs font-bold tabular-nums ${resultBadgeClass}`}
+                  >
+                    <span>{outcome(m.result)}</span>
+                    <span>{m.score || '—'}</span>
+                  </span>
+                </div>
+              </div>
+
+              <div className="mt-2.5 grid grid-cols-4 gap-1.5 rounded-lg border border-white/[0.07] bg-[var(--rg-n-950)]/55 px-2.5 py-2 font-mono text-[11px] tabular-nums">
+                <div>
+                  <span className="block text-[11px] uppercase tracking-wider text-[var(--rg-text-3)]">K/D/A</span>
+                  <span className="font-semibold text-white">
+                    {ready ? `${numeric(m.kills)}/${numeric(m.deaths)}/${numeric(m.assists)}` : '—'}
+                  </span>
+                </div>
+                <div>
+                  <span className="block text-[11px] uppercase tracking-wider text-[var(--rg-text-3)]">ADR</span>
+                  <span className="font-semibold text-white">{numeric(m.adr, 1)}</span>
+                </div>
+                <div>
+                  <span className="block text-[11px] uppercase tracking-wider text-[var(--rg-text-3)]">TTD</span>
+                  <span className="font-semibold text-[var(--rg-text-2)]">{numeric(m.ttd, 0, 'ms')}</span>
+                </div>
+                <div>
+                  <span className="block text-[11px] uppercase tracking-wider text-[var(--rg-text-3)]">Preaim</span>
+                  <span className="font-semibold text-[var(--rg-text-2)]">{numeric(m.preaim, 1, '°')}</span>
+                </div>
+              </div>
+
+              <div className="mt-2 flex items-center justify-between gap-2">
+                <DataQuality compact evidence={m.reviewEvidence} metrics={m.metricQuality} />
+                <div className="flex items-center gap-1.5">
+                  {shareCode && (
+                    <button
+                      type="button"
+                      onClick={() => void copyShareCode(m.id, shareCode)}
+                      aria-label={isCopied ? 'Share code copied' : 'Copy share code'}
+                      className="inline-flex min-h-9 min-w-9 cursor-pointer items-center justify-center rounded-lg border border-white/10 bg-white/[0.04] px-2.5 text-[var(--rg-text-2)] transition-colors duration-150 hover:text-[var(--rg-accent)]"
+                    >
+                      {isCopied ? <Check size={14} className="text-[var(--rg-good)]" /> : <Copy size={14} />}
+                    </button>
+                  )}
+                  {open && (
+                    <>
+                      <Link
+                        to={target + '?tab=rounds'}
+                        state={state}
+                        className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.04] px-2.5 font-mono text-[11px] font-semibold text-[var(--rg-text-2)] transition-colors duration-150 hover:text-white"
+                      >
+                        <Gamepad2 size={14} aria-hidden="true" />
+                        <span>2D</span>
+                      </Link>
+                      <Link
+                        to={target}
+                        state={state}
+                        className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-[var(--rg-accent)]/35 bg-[var(--rg-accent)]/12 px-3 font-mono text-[11px] font-bold text-[var(--rg-accent)] transition-colors duration-150 hover:bg-[var(--rg-accent)]/20"
+                      >
+                        <span>Match</span>
+                        <ArrowUpRight size={14} aria-hidden="true" />
+                      </Link>
+                    </>
+                  )}
+                </div>
+              </div>
+            </article>
+          );
+        })}
+      </div>
+
+      {/* Desktop 14-column high-density table (>= 768px) */}
+      <div className="hidden md:block">
       <Table density="compact" dividers="grid">
         <colgroup>
           {Array.from({ length: 14 }, (_, index) => (
@@ -540,6 +686,7 @@ export default function DenseMatchTable({
           })}
         </TableBody>
       </Table>
+      </div>
       {remainingCount > 0 && (
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/10 bg-[var(--rg-n-950)]/40 px-4 py-3">
           <span className="font-mono text-[11px] tabular-nums text-[var(--rg-text-3)]">

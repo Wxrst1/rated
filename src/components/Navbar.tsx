@@ -370,11 +370,11 @@ export default function Navbar() {
         </div>
       </nav>
       <SwipeSheet open={mobileMenuOpen} onClose={() => setMobileMenuOpen(false)} title="Navigation">
-        <div className="flex flex-col gap-1.5 pb-2">
+        <div className="flex flex-col gap-1.5 pb-4">
           <Link
             to="/"
             onClick={() => setMobileMenuOpen(false)}
-            className="flex items-center justify-between rounded-lg px-3 py-2.5 text-sm font-semibold text-[var(--rg-text)] transition-colors duration-150 hover:bg-[var(--rg-surface-2)]"
+            className="flex min-h-11 items-center justify-between rounded-lg px-3 py-2.5 text-sm font-semibold text-[var(--rg-text)] transition-colors duration-150 hover:bg-[var(--rg-surface-2)]"
           >
             <span>Home</span>
           </Link>
@@ -383,7 +383,7 @@ export default function Navbar() {
             onMouseEnter={() => preloadRoute('/leaderboard')}
             onFocus={() => preloadRoute('/leaderboard')}
             onClick={() => setMobileMenuOpen(false)}
-            className="flex items-center justify-between rounded-lg px-3 py-2.5 text-sm font-semibold text-[var(--rg-text)] transition-colors duration-150 hover:bg-[var(--rg-surface-2)]"
+            className="flex min-h-11 items-center justify-between rounded-lg px-3 py-2.5 text-sm font-semibold text-[var(--rg-text)] transition-colors duration-150 hover:bg-[var(--rg-surface-2)]"
           >
             <span>Leaderboard</span>
             <Trophy size={15} className="text-[var(--rg-accent)]" />
@@ -393,7 +393,7 @@ export default function Navbar() {
             onMouseEnter={() => preloadRoute('/compare')}
             onFocus={() => preloadRoute('/compare')}
             onClick={() => setMobileMenuOpen(false)}
-            className="flex items-center justify-between rounded-lg px-3 py-2.5 text-sm font-semibold text-[var(--rg-text)] transition-colors duration-150 hover:bg-[var(--rg-surface-2)]"
+            className="flex min-h-11 items-center justify-between rounded-lg px-3 py-2.5 text-sm font-semibold text-[var(--rg-text)] transition-colors duration-150 hover:bg-[var(--rg-surface-2)]"
           >
             <span>Head-to-Head Compare</span>
             <ArrowLeftRight size={15} className="text-[var(--rg-accent)]" />
@@ -403,21 +403,56 @@ export default function Navbar() {
             onMouseEnter={() => preloadRoute('/tools')}
             onFocus={() => preloadRoute('/tools')}
             onClick={() => setMobileMenuOpen(false)}
-            className="flex items-center justify-between rounded-lg px-3 py-2.5 text-sm font-semibold text-[var(--rg-text)] transition-colors duration-150 hover:bg-[var(--rg-surface-2)]"
+            className="flex min-h-11 items-center justify-between rounded-lg px-3 py-2.5 text-sm font-semibold text-[var(--rg-text)] transition-colors duration-150 hover:bg-[var(--rg-surface-2)]"
           >
-            <span>Steam Lookup Tools</span>
+            <span>Tools &amp; Veto Scanner</span>
             <Wrench size={15} className="text-[var(--rg-accent)]" />
           </Link>
-          {user && (
+          {user ? (
+            <>
+              <div className="my-1 h-px bg-[var(--rg-border)]" />
+              {steamId && (
+                <Link
+                  to={`/player/${steamId}`}
+                  onMouseEnter={() => preloadRoute(`/player/${steamId}`)}
+                  onFocus={() => preloadRoute(`/player/${steamId}`)}
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="flex min-h-11 items-center justify-between rounded-lg px-3 py-2.5 text-sm font-semibold text-[var(--rg-text)] transition-colors duration-150 hover:bg-[var(--rg-surface-2)]"
+                >
+                  <span>My Profile ({displayName})</span>
+                  <UserRound size={15} className="text-[var(--rg-accent)]" />
+                </Link>
+              )}
+              <Link
+                to="/dashboard"
+                onMouseEnter={() => preloadRoute('/dashboard')}
+                onFocus={() => preloadRoute('/dashboard')}
+                onClick={() => setMobileMenuOpen(false)}
+                className="flex min-h-11 items-center justify-between rounded-lg px-3 py-2.5 text-sm font-semibold text-[var(--rg-text)] transition-colors duration-150 hover:bg-[var(--rg-surface-2)]"
+              >
+                <span>Dashboard &amp; Sync Settings</span>
+                <LayoutDashboard size={15} className="text-[var(--rg-accent)]" />
+              </Link>
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  void logout();
+                }}
+                className="flex min-h-11 cursor-pointer items-center justify-between rounded-lg px-3 py-2.5 text-sm font-semibold text-[var(--rg-bad)] transition-colors duration-150 hover:bg-[var(--rg-surface-2)]"
+              >
+                <span>Sign out</span>
+                <LogOut size={15} />
+              </button>
+            </>
+          ) : (
             <Link
-              to="/dashboard"
-              onMouseEnter={() => preloadRoute('/dashboard')}
-              onFocus={() => preloadRoute('/dashboard')}
+              to="/auth/login"
               onClick={() => setMobileMenuOpen(false)}
-              className="flex items-center justify-between rounded-lg px-3 py-2.5 text-sm font-semibold text-[var(--rg-text)] transition-colors duration-150 hover:bg-[var(--rg-surface-2)]"
+              className="flex min-h-11 items-center justify-between rounded-lg border border-[var(--rg-accent)]/40 bg-[var(--rg-accent)]/12 px-3 py-2.5 text-sm font-bold text-[var(--rg-accent)]"
             >
-              <span>Dashboard</span>
-              <LayoutDashboard size={15} className="text-[var(--rg-accent)]" />
+              <span>Sign in with Steam</span>
+              <UserRound size={15} />
             </Link>
           )}
           <button
@@ -426,7 +461,7 @@ export default function Navbar() {
               setMobileMenuOpen(false);
               openCommandMenu();
             }}
-            className="flex cursor-pointer items-center justify-between rounded-lg border border-[var(--rg-border)] bg-[var(--rg-n-950)]/70 px-3 py-2.5 text-sm font-semibold text-[var(--rg-accent)]"
+            className="mt-1 flex min-h-11 cursor-pointer items-center justify-between rounded-lg border border-[var(--rg-border)] bg-[var(--rg-n-950)]/70 px-3 py-2.5 text-sm font-semibold text-[var(--rg-accent)]"
           >
             <span>Quick Search</span>
             <Command size={15} />
