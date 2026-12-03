@@ -190,10 +190,58 @@ export async function queueUserSync(
 // STAGE 2: METADATA
 // ---------------------------------------------------------------------------
 const MAX_METADATA_ATTEMPTS = 3
+const WORKER_DISPATCH_COOLDOWN_MS = 12 * 60 * 1000
+let lastWorkerDispatchAt = 0
+
+export async function triggerExternalDemoWorker(reason = 'pending-matches'): Promise<boolean> {
+  if (process.env.SKIP_DEMO_PARSE !== 'true') return false
+  const token = process.env.GITHUB_WORKFLOW_TOKEN?.trim()
+  const repo = (process.env.GITHUB_WORKFLOW_REPO || 'Wxrst1/rated').trim()
+  if (!token || !repo) return false
+  if (Date.now() - lastWorkerDispatchAt < WORKER_DISPATCH_COOLDOWN_MS) return false
+
+  try {
+    const { count, error } = await supabase
+      .from('user_share_codes')
+      .select('share_code', { count: 'exact', head: true })
+      .eq('processed', false)
+
+    if (error || !count || count <= 0) return false
+
+    lastWorkerDispatchAt = Date.now()
+    const res = await fetch(
+      `https://api.github.com/repos/${repo}/actions/workflows/demo-worker.yml/dispatches`,
+      {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          Accept: 'application/vnd.github+json',
+          'Content-Type': 'application/json',
+          'User-Agent': 'Rated-Demo-Dispatcher',
+        },
+        body: JSON.stringify({ ref: 'main' }),
+      }
+    )
+
+    if (res.ok || res.status === 204) {
+      console.log(`[Dispatcher] 🚀 Triggered GitHub Actions demo worker (${count} pending matches, reason=${reason})`)
+      return true
+    }
+    const errText = await res.text().catch(() => '')
+    console.warn(`[Dispatcher] ⚠️ GitHub Actions dispatch failed (${res.status}): ${errText.slice(0, 160)}`)
+    lastWorkerDispatchAt = 0
+    return false
+  } catch (err: any) {
+    console.warn(`[Dispatcher] ⚠️ GitHub Actions dispatch error: ${err?.message || err}`)
+    lastWorkerDispatchAt = 0
+    return false
+  }
+}
 
 export async function queueMatchAnalysis(shareCode: string, steamId: string, attempt = 1): Promise<void> {
   if (process.env.SKIP_BOT === 'true' || process.env.SKIP_DEMO_PARSE === 'true') {
     console.log(`[MetadataWorker] ⏩ Demo parsing offloaded (SKIP_DEMO_PARSE): leaving ${shareCode} queued in DB for external worker.`)
+    void triggerExternalDemoWorker(`queued:${shareCode}`)
     return
   }
   if (inFlightMetadata.has(shareCode)) return

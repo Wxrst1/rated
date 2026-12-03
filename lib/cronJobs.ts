@@ -1,5 +1,5 @@
 import supabase from './supabase';
-import { crawlQueue } from './matchQueue';
+import { crawlQueue, triggerExternalDemoWorker } from './matchQueue';
 import { enrichGhostProfiles } from './matchSaver';
 import cron from 'node-cron';
 
@@ -32,6 +32,11 @@ export async function syncAllPlayers() {
     }
     
     console.log(`[Sync] ✅ Queued catch-up sync for ${queued} players (${(users?.length || 0) - queued} skipped — invalid auth)`);
+    if (process.env.SKIP_DEMO_PARSE === 'true') {
+      setTimeout(() => {
+        void triggerExternalDemoWorker('scheduled-sync');
+      }, 15_000);
+    }
   } catch (error) {
     console.error('[Sync] 🚨 Startup sync failed:', error);
   }

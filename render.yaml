@@ -18,6 +18,10 @@ services:
         value: "false"
       - key: SKIP_DEMO_PARSE
         value: "true"
+      - key: GITHUB_WORKFLOW_REPO
+        value: Wxrst1/rated
+      - key: GITHUB_WORKFLOW_TOKEN
+        sync: false
       - key: ENABLE_STEAM_MATCH_DM
         value: "true"
       - key: STEAM_BOT_USERNAME
