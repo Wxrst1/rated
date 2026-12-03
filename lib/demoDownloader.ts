@@ -57,6 +57,29 @@ let csgo: any = null
 let botReady = false
 let botInitPromise: Promise<void> | null = null
 let triedEnvOnce = false
+let botReconnectTimer: ReturnType<typeof setTimeout> | null = null
+
+export function pauseSteamBotForWorker(resumeAfterMs = 15 * 60 * 1000): void {
+  if (botReconnectTimer) {
+    clearTimeout(botReconnectTimer)
+    botReconnectTimer = null
+  }
+  botReady = false
+  botInitPromise = null
+  if (client) {
+    try {
+      console.log(`[Bot] 🤝 Logging off Steam cleanly so external demo worker can connect (auto-resume in ${Math.round(resumeAfterMs / 60000)}m)...`)
+      client.logOff()
+    } catch {}
+    client = null
+    csgo = null
+  }
+  botReconnectTimer = setTimeout(() => {
+    botReconnectTimer = null
+    console.log('[Bot] 🔄 Resuming Steam Bot session after external demo worker window...')
+    initSteamBot().catch(e => console.error('[Bot] Auto-resume failed:', e.message))
+  }, resumeAfterMs)
+}
 
 export function isBotReady(): boolean {
   return botReady

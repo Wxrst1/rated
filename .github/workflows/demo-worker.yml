@@ -41,5 +41,6 @@ jobs:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           AI_PROVIDER: auto
           ENABLE_STEAM_MATCH_DM: 'true'
+          SYNC_ONCE_MODE: 'true'
           SYNC_ONCE_MAX_MINUTES: '14'
         run: npm run worker:once

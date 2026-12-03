@@ -9,7 +9,7 @@
  *  4. Auth code invalid propagation — visible in heartbeat.
  */
 import { crawlShareCodes, markCodeProcessed, decodeShareCode } from './matchCrawler'
-import { getDemoInfo, downloadDemo, parseReplayUrl, sendSteamMessage } from './demoDownloader'
+import { getDemoInfo, downloadDemo, parseReplayUrl, sendSteamMessage, pauseSteamBotForWorker, isBotReady } from './demoDownloader'
 import { notifyMatchAnalyzed } from './matchNotifications'
 import { parseDemo } from './demoParser'
 import { saveMatch, saveTickStats } from './matchSaver'
@@ -209,6 +209,10 @@ export async function triggerExternalDemoWorker(reason = 'pending-matches'): Pro
     if (error || !count || count <= 0) return false
 
     lastWorkerDispatchAt = Date.now()
+    // Cleanly log off Render's Steam Bot BEFORE GitHub Actions starts so Steam never throws LoggedInElsewhere
+    pauseSteamBotForWorker(15 * 60 * 1000)
+    await new Promise((r) => setTimeout(r, 2000))
+
     const res = await fetch(
       `https://api.github.com/repos/${repo}/actions/workflows/demo-worker.yml/dispatches`,
       {
@@ -588,6 +592,7 @@ export function _queueParse(
  * Background recovery: find codes in DB that were never processed (Stage 2 pending)
  */
 async function recoverUnprocessedMatches() {
+  if (!isBotReady()) return;
   try {
      const { data, error } = await supabase
        .from('user_share_codes')
