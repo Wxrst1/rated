@@ -255,8 +255,13 @@ export async function initSteamBot(): Promise<void> {
       closeGuardPrompt()
       console.error('[Bot] ❌ Login error:', err.message)
       if (err.message === 'LoggedInElsewhere') {
-        console.warn('[Bot] ⚠️ Account is logged in elsewhere. Bot will remain offline while you are active.');
+        console.warn('[Bot] ⚠️ Account is logged in elsewhere (e.g. demo worker). Will auto-reconnect in 3 minutes...');
+        botReady = false;
         botInitPromise = null;
+        setTimeout(() => {
+          console.log('[Bot] 🔄 Auto-reconnecting Steam Bot after LoggedInElsewhere...');
+          initSteamBot().catch(e => console.error('[Bot] Auto-reconnect failed:', e.message));
+        }, 3 * 60 * 1000);
         resolve(); // Allow server to continue without bot
       } else if (err.message === 'RateLimitExceeded') {
         const cooldownMs = 10 * 60 * 1000 // 10 minutes

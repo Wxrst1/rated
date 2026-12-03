@@ -192,8 +192,8 @@ export async function queueUserSync(
 const MAX_METADATA_ATTEMPTS = 3
 
 export async function queueMatchAnalysis(shareCode: string, steamId: string, attempt = 1): Promise<void> {
-  if (process.env.SKIP_BOT === 'true') {
-    console.log(`[MetadataWorker] ⏩ SKIP_BOT=true: leaving ${shareCode} queued in DB for external demo worker.`)
+  if (process.env.SKIP_BOT === 'true' || process.env.SKIP_DEMO_PARSE === 'true') {
+    console.log(`[MetadataWorker] ⏩ Demo parsing offloaded (SKIP_DEMO_PARSE): leaving ${shareCode} queued in DB for external worker.`)
     return
   }
   if (inFlightMetadata.has(shareCode)) return
@@ -558,8 +558,8 @@ async function recoverUnprocessedMatches() {
   } catch (e) {}
 }
 
-// Every 10 minutes: Heartbeat + Background Recovery (only when Steam Bot is enabled on this host)
-if (process.env.SKIP_BOT !== 'true') {
+// Every 10 minutes: Heartbeat + Background Recovery (only when this host parses demos)
+if (process.env.SKIP_BOT !== 'true' && process.env.SKIP_DEMO_PARSE !== 'true') {
   setInterval(async () => {
     await recoverUnprocessedMatches();
 

@@ -16,6 +16,8 @@ services:
         value: auto
       - key: SKIP_BOT
         value: "false"
+      - key: SKIP_DEMO_PARSE
+        value: "true"
       - key: ENABLE_STEAM_MATCH_DM
         value: "true"
       - key: STEAM_BOT_USERNAME
