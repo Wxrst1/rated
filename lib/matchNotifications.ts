@@ -61,6 +61,25 @@ function stableHash(input: string): number {
   return Math.abs(h);
 }
 
+const PISTOL_WEAPONS = ['usp_silencer', 'glock', 'hkp2000', 'deagle', 'p250', 'fiveseven', 'tec9', 'elite', 'cz75a', 'revolver'];
+const SMG_WEAPONS = ['mac10', 'mp9', 'mp7', 'mp5sd', 'ump45', 'p90', 'bizon'];
+const SNIPER_WEAPONS = ['awp', 'ssg08', 'g3sg1', 'scar20'];
+
+function findKnifeKillRound(roundHistory: ParsedMatch['roundHistory'] | undefined): number | null {
+  if (!roundHistory || roundHistory.length === 0) return null;
+  for (let i = 0; i < roundHistory.length; i++) {
+    const kills = roundHistory[i]?.kills;
+    if (!kills) continue;
+    for (const k of kills) {
+      const w = (k.weapon || '').toLowerCase();
+      if (w.includes('knife') || w.includes('bayonet')) {
+        return i + 1;
+      }
+    }
+  }
+  return null;
+}
+
 export function buildSteamMatchDm(params: {
   matchId: string;
   map: string;
@@ -74,102 +93,188 @@ export function buildSteamMatchDm(params: {
   const { matchId, map, scoreTeam1, scoreTeam2, player, roundHistory, clutches, appUrl } = params;
   const mapLabel = formatMapLabel(map);
   const score = `${scoreTeam1}-${scoreTeam2}`;
+  const scoreDiff = Math.abs(scoreTeam1 - scoreTeam2);
   const base = appUrl.replace(/\/+$/, '');
   const link = `${base}/match/${encodeURIComponent(matchId)}?player=${encodeURIComponent(player.steamId)}&utm_source=steam-bot&utm_campaign=match_report`;
+  const seed = stableHash(`${matchId}:${player.steamId}`);
 
   const topHighlights: string[] = [];
   const funHighlights: string[] = [];
 
-  // Tier 1: Rare / hype moments
+  // Tier 1: Rare, spicy, brag-worthy moments
   if (player.kills5 > 0) {
-    topHighlights.push(`ACE! You wiped the entire team on ${mapLabel}! Relive the hype here: ${link}`);
+    topHighlights.push(`ACE ALERT! You deleted the entire enemy team on ${mapLabel}! Relive the hype here: ${link}`);
   }
+
+  const totalClutches =
+    (player.clutch1v1 || 0) +
+    (player.clutch1v2 || 0) +
+    (player.clutch1v3 || 0) +
+    (player.clutch1v4 || 0) +
+    (player.clutch1v5 || 0);
+
   const wonClutch = clutches
     ?.filter((c) => c.steamId === player.steamId && c.won)
     .sort((a, b) => Number(b.situation.replace(/\D/g, '')) - Number(a.situation.replace(/\D/g, '')))[0];
-  if (wonClutch) {
-    topHighlights.push(
-      `You won a ${wonClutch.situation} in Round ${wonClutch.round}! Relive the hype here: ${link}`,
-    );
+
+  if (totalClutches >= 2) {
+    topHighlights.push(`Ice in your veins! You won ${totalClutches} clutch rounds last match: ${link}`);
+  } else if (wonClutch) {
+    topHighlights.push(`You won a ${wonClutch.situation} in Round ${wonClutch.round}! Relive the hype here: ${link}`);
   } else if (player.clutch1v5 > 0) {
-    topHighlights.push(`UNREAL! You won a 1v5 clutch last match! Relive the hype here: ${link}`);
+    topHighlights.push(`UNREAL! You clutched a 1v5 last match! Relive the hype here: ${link}`);
   } else if (player.clutch1v4 > 0) {
     topHighlights.push(`Ice in your veins! You won a 1v4 clutch last match! Relive the hype here: ${link}`);
   } else if (player.clutch1v3 > 0) {
-    topHighlights.push(`Clutch gene! You won a 1v3 last match! Relive the hype here: ${link}`);
+    topHighlights.push(`1v3? Too easy. Relive the hype in 2D replay here: ${link}`);
   } else if (player.clutch1v2 > 0) {
-    topHighlights.push(`You won a 1v2 last match! Relive the hype here: ${link}`);
-  } else if (player.clutch1v1 > 0) {
-    topHighlights.push(`Cool under pressure! You won a 1v1 clutch last match: ${link}`);
+    topHighlights.push(`Clutch gene activated! You won a 1v2 last match — relive it here: ${link}`);
+  }
+
+  const knifeRound = findKnifeKillRound(roundHistory);
+  if (knifeRound != null) {
+    topHighlights.push(`Someone got folded by a knife in Round ${knifeRound}! Check the 2D replay crime scene: ${link}`);
+  }
+
+  const zeusKills = getWeaponKillCount(player, ['taser']);
+  if (zeusKills > 0) {
+    topHighlights.push(`ZAP! You actually Zeus'd someone last match — watch it back in 2D: ${link}`);
   }
 
   const heKills = getWeaponKillCount(player, ['hegrenade']);
   if (heKills > 0) {
     topHighlights.push(`KOBE! You got ${heKills} HE ${heKills === 1 ? 'Kill' : 'Kills'} last match: ${link}`);
   }
+
   const mollyKills = getWeaponKillCount(player, ['inferno', 'molotov', 'incgrenade']);
   if (mollyKills > 0) {
-    topHighlights.push(`HOT HOT HOT! You got ${mollyKills} Molly ${mollyKills === 1 ? 'Kill' : 'Kills'} last match: ${link}`);
+    topHighlights.push(`HOT HOT HOT! You cooked ${mollyKills} Molly ${mollyKills === 1 ? 'Kill' : 'Kills'} last match: ${link}`);
   }
+
   if (player.smokeKills > 0) {
     topHighlights.push(
       `Your gamesense was on point last match! You got ${player.smokeKills} ${player.smokeKills === 1 ? 'kill' : 'kills'} through smoke. ${link}`,
     );
   }
+
   if (player.wallbangKills > 0) {
     topHighlights.push(
-      `Walls couldn't stop you! You got ${player.wallbangKills} Wallbang ${player.wallbangKills === 1 ? 'Kill' : 'Kills'} last match: ${link}`,
+      `Who needs line of sight? You hit ${player.wallbangKills} Wallbang ${player.wallbangKills === 1 ? 'Kill' : 'Kills'} last match: ${link}`,
     );
-  }
-  if (player.kills4 > 0) {
-    topHighlights.push(`Quad kill! You dropped a 4K on ${mapLabel}! Relive the hype here: ${link}`);
   }
 
-  // Tier 2: Strong match stats & team moments
-  if (player.rating >= 1.3) {
+  if (player.kills4 > 0) {
+    topHighlights.push(`Almost the ace! You dropped a 4K on ${mapLabel} — relive it in 2D: ${link}`);
+  }
+
+  // Tier 2: Funny, personal playstyle callouts & momentum
+  if (player.mvps >= 5) {
+    funHighlights.push(`Are you the main character?? You just farmed ${player.mvps} MVP stars! ${link}`);
+  }
+
+  if (
+    typeof player.premierDelta === 'number' &&
+    player.premierDelta > 0 &&
+    typeof player.premierRatingAfter === 'number' &&
+    player.premierRatingAfter > 0
+  ) {
     funHighlights.push(
-      `You were unstoppable! You had a ${player.rating.toFixed(2)} Rated Rating match on ${mapLabel}: ${link}`,
+      `Elo printer goes brrr! +${Math.round(player.premierDelta)} up to ${Math.round(player.premierRatingAfter).toLocaleString()} Premier Rating: ${link}`,
     );
   }
+
+  const pistolKills = getWeaponKillCount(player, PISTOL_WEAPONS);
+  if (pistolKills >= 5) {
+    funHighlights.push(`It's about the operator, not the tool. You had ${pistolKills} Pistol Kills that match! ${link}`);
+  }
+
+  const deagleKills = getWeaponKillCount(player, ['deagle']);
+  if (deagleKills >= 3) {
+    funHighlights.push(`Juan Deag merchant! You dropped ${deagleKills} Desert Eagle kills last match: ${link}`);
+  }
+
+  const smgKills = getWeaponKillCount(player, SMG_WEAPONS);
+  if (smgKills >= 4) {
+    funHighlights.push(`Nobody could pin you down! You had ${smgKills} SMG Kills last match: ${link}`);
+  }
+
+  const sniperKills = getWeaponKillCount(player, SNIPER_WEAPONS);
+  if (sniperKills >= 5) {
+    funHighlights.push(`Point and click adventure! You racked up ${sniperKills} Sniper Kills last match: ${link}`);
+  }
+
+  if (player.rating >= 1.3) {
+    funHighlights.push(`You were unstoppable! You dropped a ${player.rating.toFixed(2)} Rated Rating on ${mapLabel}: ${link}`);
+  }
+
   const winStreak = getBestTeamWinStreak(roundHistory, player.group);
   if (winStreak >= 5) {
     funHighlights.push(`You were on a roll! Your team won ${winStreak} Rounds in a row: ${link}`);
   }
+
   if (player.assists >= 7) {
     funHighlights.push(`You helped out your teammates a lot that match, with ${player.assists} Assists! ${link}`);
   }
+
   if (player.tradeDeaths >= 3) {
     funHighlights.push(
       `Your teammates had your back! You had ${player.tradeDeaths} Traded ${player.tradeDeaths === 1 ? 'Death' : 'Deaths'} that match: ${link}`,
     );
   }
+
   if (player.utilityDamage >= 120) {
     funHighlights.push(`Utility diff! You dealt ${Math.round(player.utilityDamage)} Utility Damage that match, nice work! ${link}`);
   }
+
   if (player.enemiesFlashed >= 10) {
-    funHighlights.push(`Blind 'em all! You flashed ${player.enemiesFlashed} enemies last match: ${link}`);
+    funHighlights.push(`Staring into the sun! You flashed ${player.enemiesFlashed} enemies last match: ${link}`);
   }
+
   if (player.firstKills >= 4) {
-    funHighlights.push(`Entry machine! You won ${player.firstKills} Opening Duels last match: ${link}`);
+    funHighlights.push(`First in, first blood! You won ${player.firstKills} Opening Duels last match: ${link}`);
   }
+
   if (player.adr >= 100) {
-    funHighlights.push(`Heavy hitter! You averaged ${Math.round(player.adr)} ADR on ${mapLabel}: ${link}`);
+    funHighlights.push(`Nobody could get in your way! You had ${Math.round(player.adr)} ADR last match: ${link}`);
   }
+
   if (player.hsPercent >= 60 && player.kills >= 10) {
-    funHighlights.push(`All headshots! You finished with ${Math.round(player.hsPercent)}% HS on ${mapLabel}: ${link}`);
+    funHighlights.push(`Magnetized to heads! You hit ${Math.round(player.hsPercent)}% headshots on ${mapLabel}: ${link}`);
   }
+
   if (player.kills3 >= 2) {
     funHighlights.push(`Multi-kill menace! You dropped ${player.kills3} 3Ks on ${mapLabel}: ${link}`);
   }
 
-  const pool = topHighlights.length > 0 ? topHighlights : funHighlights;
-  if (pool.length > 0) {
-    const idx = stableHash(`${matchId}:${player.steamId}`) % pool.length;
-    return pool[idx];
+  if (player.result === 'WIN' && scoreDiff >= 7) {
+    funHighlights.push(`Nice win! See how you pulled off the ${score} stomp on ${mapLabel}: ${link}`);
   }
 
-  const rtg = player.rating > 0 ? ` (${player.rating.toFixed(2)} Rating)` : '';
-  return `Match page for you, hot off the presses! ${mapLabel} ${score} · ${player.result}${rtg}: ${link}`;
+  const pool = topHighlights.length > 0 ? topHighlights : funHighlights;
+  if (pool.length > 0) {
+    return pool[seed % pool.length];
+  }
+
+  // Tier 3: Funny, personality-packed fallbacks (tailored to Loss vs Win/Tie!)
+  if (player.result === 'LOSS') {
+    const lossLines = [
+      `Hey, sometimes your opponent is just having a really good day. ${link}`,
+      `gg go next (after you check the 2D replay I made for you :D) ${link}`,
+      `My robot brain has not mastered empathy, but I am really good at tracking stats! ${link}`,
+      `We don't talk about that ${score} on ${mapLabel}... unless you need receipts to blame your teammates: ${link}`,
+      `Don't focus on short-term results, focus on improving! Here's your ${mapLabel} breakdown: ${link}`,
+    ];
+    return lossLines[seed % lossLines.length];
+  }
+
+  const generalLines = [
+    `Match page for you, hot off the presses! ${link}`,
+    `Special delivery! Your ${mapLabel} (${score}) stats & 2D replay just landed: ${link}`,
+    `It's not about the destination, but the stats we tracked along the way: ${link}`,
+    `Got some fresh stats for you here (${mapLabel} ${score}): ${link}`,
+    `Your ${mapLabel} 2D replay is cooked and ready to watch: ${link}`,
+  ];
+  return generalLines[seed % generalLines.length];
 }
 
 export const DISCORD_EMBED_COLORS = {
