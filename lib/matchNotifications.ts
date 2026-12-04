@@ -151,16 +151,24 @@ export function buildSteamMatchDm(params: {
     topHighlights.push(`HOT HOT HOT! You cooked ${mollyKills} Molly ${mollyKills === 1 ? 'Kill' : 'Kills'} last match: ${link}`);
   }
 
-  if (player.smokeKills > 0) {
+  if (player.smokeKills >= 2) {
     topHighlights.push(
-      `Your gamesense was on point last match! You got ${player.smokeKills} ${player.smokeKills === 1 ? 'kill' : 'kills'} through smoke. ${link}`,
+      `Your gamesense was on point last match! You got ${player.smokeKills} kills through smoke. ${link}`,
     );
+  } else if (player.smokeKills === 1) {
+    const smokeLines = [
+      `Your gamesense was on point last match! You got 1 kill through smoke. ${link}`,
+      `Smokes are just a suggestion to you — 1 smoke kill last match! ${link}`,
+    ];
+    funHighlights.push(smokeLines[seed % smokeLines.length]);
   }
 
-  if (player.wallbangKills > 0) {
+  if (player.wallbangKills >= 2) {
     topHighlights.push(
-      `Who needs line of sight? You hit ${player.wallbangKills} Wallbang ${player.wallbangKills === 1 ? 'Kill' : 'Kills'} last match: ${link}`,
+      `Who needs line of sight? You hit ${player.wallbangKills} Wallbang Kills last match: ${link}`,
     );
+  } else if (player.wallbangKills === 1) {
+    funHighlights.push(`Paper walls! You got 1 Wallbang Kill last match: ${link}`);
   }
 
   if (player.kills4 > 0) {
