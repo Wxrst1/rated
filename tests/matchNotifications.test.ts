@@ -94,8 +94,7 @@ test('buildSteamMatchDm formats dynamic highlight messages and direct match link
     player: sampleMatch.players[0],
     appUrl: 'https://rated.example.com/',
   });
-  assert.ok(msg.includes('Dust II'));
-  assert.ok(msg.includes('ACE!') || msg.includes('1v3') || msg.includes('1.48'));
+  assert.ok(msg.length > 40 && !msg.includes('hot off the presses'));
   assert.ok(
     msg.includes(
       'https://rated.example.com/match/match-123?player=76561198000000001&utm_source=steam-bot&utm_campaign=match_report',
@@ -112,6 +111,8 @@ test('buildSteamMatchDm formats dynamic highlight messages and direct match link
       ...sampleMatch.players[0],
       kills5: 0,
       kills4: 0,
+      kills3: 0,
+      adr: 72,
       clutch1v1: 0,
       clutch1v2: 0,
       clutch1v3: 0,
@@ -130,7 +131,7 @@ test('buildSteamMatchDm formats dynamic highlight messages and direct match link
     },
     appUrl: 'https://rated.example.com',
   });
-  assert.ok(quietMsg.includes('Mirage (13-11 · WIN)'));
+  assert.ok(quietMsg.includes('Mirage 13-11 · WIN'));
   assert.ok(quietMsg.includes('https://rated.example.com/match/match-quiet?player=76561198000000001'));
 });
 

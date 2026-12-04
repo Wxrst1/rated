@@ -43,6 +43,11 @@ async function main() {
     process.exit(1);
   }
 
+  // Keep the short-lived demo worker Invisible on Steam so friends never get Online/Offline/Playing CS2 popups
+  if (!process.env.STEAM_BOT_PERSONA) {
+    process.env.STEAM_BOT_PERSONA = 'invisible';
+  }
+
   console.log('[SyncOnce] Connecting Steam Bot to CS2 Game Coordinator...');
   await initSteamBot();
   const ready = await waitForBot(35_000);

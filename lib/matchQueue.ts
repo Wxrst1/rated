@@ -214,8 +214,8 @@ export async function triggerExternalDemoWorker(reason = 'pending-matches'): Pro
       return false
     }
 
-    // Cleanly log off Render's Steam Bot BEFORE GitHub Actions starts so Steam never throws LoggedInElsewhere
-    pauseSteamBotForWorker(15 * 60 * 1000)
+    // Cleanly log off Render's Steam Bot briefly while GitHub Actions runs (resumes automatically in 4 min)
+    pauseSteamBotForWorker(4 * 60 * 1000)
     await new Promise((r) => setTimeout(r, 2000))
 
     const res = await fetch(

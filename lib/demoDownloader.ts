@@ -244,15 +244,14 @@ export async function initSteamBot(): Promise<void> {
     client.on('loggedOn', () => {
       closeGuardPrompt()
       console.log('[Bot] ✅ Logged into Steam')
-      // Default to Invisible so Steam friends never get spammed with Online/Offline/Playing CS2 popups
-      // while Render wakes or GitHub Actions syncs demos. Invisible still supports friend requests, DMs, and CS2 GC!
-      const personaMode = (process.env.STEAM_BOT_PERSONA || 'invisible').trim().toLowerCase()
+      // Render stays steadily Online (without launching CS2 GC); short-lived demo workers set STEAM_BOT_PERSONA=invisible.
+      const personaMode = (process.env.STEAM_BOT_PERSONA || 'online').trim().toLowerCase()
       const personaState =
-        personaMode === 'online'
-          ? SteamUser.EPersonaState.Online
+        personaMode === 'invisible'
+          ? SteamUser.EPersonaState.Invisible
           : personaMode === 'away'
             ? SteamUser.EPersonaState.Away
-            : SteamUser.EPersonaState.Invisible
+            : SteamUser.EPersonaState.Online
       client.setPersona(personaState)
 
       // When SKIP_DEMO_PARSE=true (Render web host), skip launching CS2 GC here — only the demo worker needs AppID 730.
@@ -498,6 +497,7 @@ export async function initSteamBot(): Promise<void> {
  * This is used to "seed" the crawler when no share codes are known.
  */
 export async function requestUserMatchHistory(steamId: string, authCode: string = ''): Promise<string[]> {
+  if (process.env.SKIP_DEMO_PARSE === 'true') return [];
   if (!botReady || !csgo) return [];
   
   const sid = new SteamID(steamId);
