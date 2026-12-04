@@ -282,6 +282,8 @@ export async function parseDemo(demoPath: string): Promise<ParsedMatch> {
     const metricRosters: RoundRoster[] = []
     const damageCounters: Record<string,{baseline?:number;final?:number}> = {}
     let alternateEvents = false
+    const altReplayByTick = new Map<number, ReplayPlayerSample[]>()
+    const altReplayUtility: ReplayUtilityEvent[] = []
     try {
       events = Object.fromEntries(eventNames.map(name => [
         name,
@@ -340,6 +342,51 @@ export async function parseDemo(demoPath: string): Promise<ParsedMatch> {
           if(name==='round_announce_match_start'&&reader.gameRules?.isWarmup===false&&!Object.keys(damageCounters).length)captureDamage('baseline')
         })
       }
+      // Capture 2 Hz player positions & utility/C4 events for 2D Replay in the same cs2parser pass
+      const altUtilDefs: Array<{ event: string; type: ReplayUtilityEvent['type'] }> = [
+        { event: 'smokegrenade_detonate', type: 'smoke' },
+        { event: 'inferno_startburn', type: 'molotov' },
+        { event: 'flashbang_detonate', type: 'flash' },
+        { event: 'hegrenade_detonate', type: 'he' },
+        { event: 'bomb_planted', type: 'plant' },
+        { event: 'bomb_defused', type: 'defuse' },
+        { event: 'bomb_exploded', type: 'explode' },
+      ]
+      for (const def of altUtilDefs) {
+        reader.gameEvents.on(def.event as any, (ev: any) => {
+          if (reader.gameRules?.isWarmup) return
+          const tick = reader.currentTick
+          const x = Number(ev?.x ?? ev?.X ?? ev?.player?.position?.x)
+          const y = Number(ev?.y ?? ev?.Y ?? ev?.player?.position?.y)
+          if (!tick || !Number.isFinite(x) || !Number.isFinite(y)) return
+          altReplayUtility.push({ tick, type: def.type, x: Math.round(x), y: Math.round(y) })
+        })
+      }
+      const altStep = Math.max(16, Math.round((Number((header as any)?.tick_rate) || 64) / 2))
+      reader.on('tickend', (tick: number) => {
+        if (!tick || tick % altStep !== 0 || reader.gameRules?.isWarmup) return
+        const samples: ReplayPlayerSample[] = []
+        for (const p of reader.playerControllers) {
+          const sid = p?.steamId ? String(p.steamId) : ''
+          const team = Number(p?.teamNumber)
+          const pos = (p as any)?.position
+          if (!/^\d{17}$/.test(sid) || (team !== 2 && team !== 3) || !pos) continue
+          const x = Number(pos.x)
+          const y = Number(pos.y)
+          if (!Number.isFinite(x) || !Number.isFinite(y)) continue
+          const hp = (p as any).isAlive === false ? 0 : Math.max(0, Math.min(100, Math.round(Number(p.health) || 0)))
+          const yawRaw = Number((p as any)?.eyeAngles?.yaw)
+          samples.push({
+            s: sid,
+            x: Math.round(x),
+            y: Math.round(y),
+            ...(Number.isFinite(yawRaw) ? { yaw: Math.round(yawRaw) } : {}),
+            hp,
+            t: team,
+          })
+        }
+        if (samples.length > 0) altReplayByTick.set(tick, samples)
+      })
       const result = await reader.parseDemo(demoPath, { entities: EntityMode.ALL })
       captureDamage('final')
       if (result.status !== 'complete' || !events.player_death.length || !events.round_end.length) {
@@ -975,7 +1022,28 @@ export async function parseDemo(demoPath: string): Promise<ParsedMatch> {
       }
       sampleTickSet.add(end)
     }
-    if (sampleTickSet.size > 0) {
+    if (alternateEvents && altReplayByTick.size > 0 && roundWindows.length > 0) {
+      const sampledTicks = Array.from(altReplayByTick.keys()).sort((a, b) => a - b)
+      for (const w of roundWindows) {
+        const frames: ReplayFrame[] = []
+        for (const tick of sampledTicks) {
+          if (tick < w.start) continue
+          if (tick > w.end) break
+          const p = altReplayByTick.get(tick)
+          if (p && p.length > 0) frames.push({ tick, p })
+        }
+        if (frames.length >= 2) {
+          roundHistory[w.idx].frames = frames
+        }
+      }
+      if (altReplayUtility.length > 0) {
+        altReplayUtility.sort((a, b) => a.tick - b.tick)
+        for (const w of roundWindows) {
+          const roundUtil = altReplayUtility.filter(u => u.tick >= w.start && u.tick <= w.end)
+          if (roundUtil.length > 0) roundHistory[w.idx].utility = roundUtil
+        }
+      }
+    } else if (sampleTickSet.size > 0) {
       const allTicks = Array.from(sampleTickSet).sort((a, b) => a - b)
       const tickRows: any[] = parseTicks(demoPath, ['X', 'Y', 'yaw', 'health', 'team_num', 'is_alive'], allTicks)
       const byTick = new Map<number, ReplayPlayerSample[]>()
