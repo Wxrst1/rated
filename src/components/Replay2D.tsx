@@ -562,6 +562,12 @@ interface LiveRadarCanvasState {
     points: Array<{ x: number; y: number }>;
   }>;
   activeUtility: Array<ReplayUtilityEvent & { rx: number; ry: number; progress: number; remainingSec: number }>;
+  activeKillFlashes: Array<{
+    ev: RoundEvent;
+    killerPos: { x: number; y: number } | null;
+    victimPos: { x: number; y: number } | null;
+    progress: number;
+  }>;
   recentKills: RoundEvent[];
   aliveCounts: { ct: number; t: number };
   kPos: { x: number; y: number } | null;
@@ -672,8 +678,8 @@ function drawLiveRadarFrame(
       }
     }
 
-    // 3b. Active duel sightline (only when kill overlay is active — never spoiled at round start!)
-    if (state.showActiveKillOverlay && state.kPos && state.vPos) {
+    // 3b. Active duel sightline (static kill-only mode) or crisp fading gunfight tracers (10P live mode)
+    if (!state.hasMovement && state.showActiveKillOverlay && state.kPos && state.vPos) {
       ctx.save();
       ctx.lineCap = 'round';
       ctx.strokeStyle = tokens.n950;
@@ -696,6 +702,33 @@ function drawLiveRadarFrame(
       ctx.lineTo(px(state.vPos.x), px(state.vPos.y));
       ctx.stroke();
       ctx.restore();
+    }
+
+    if (state.hasMovement && state.activeKillFlashes.length > 0) {
+      for (const kf of state.activeKillFlashes) {
+        const fade = Math.max(0, 1 - kf.progress);
+        const tracerColor = kf.ev.headshot ? tokens.bad : tokens.accent;
+        ctx.save();
+        if (kf.killerPos && kf.victimPos) {
+          ctx.lineCap = 'round';
+          ctx.strokeStyle = tracerColor;
+          ctx.globalAlpha = fade * 0.85;
+          ctx.lineWidth = px(0.5);
+          ctx.beginPath();
+          ctx.moveTo(px(kf.killerPos.x), px(kf.killerPos.y));
+          ctx.lineTo(px(kf.victimPos.x), px(kf.victimPos.y));
+          ctx.stroke();
+        }
+        if (kf.victimPos) {
+          ctx.strokeStyle = tokens.bad;
+          ctx.globalAlpha = fade * 0.9;
+          ctx.lineWidth = px(0.5);
+          ctx.beginPath();
+          ctx.arc(px(kf.victimPos.x), px(kf.victimPos.y), px(1.4 + kf.progress * 2.8), 0, Math.PI * 2);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
     }
 
     // 3c. Active utility (volumetric smokes, molotovs, expanding flash/HE, pulsing C4)
@@ -867,8 +900,8 @@ function drawLiveRadarFrame(
       }
     }
 
-    // 3e. Active killer beacon
-    if (state.showActiveKillOverlay && state.kPos) {
+    // 3e. Active killer beacon (static kill-only mode only — 10P mode already renders live players)
+    if (!state.hasMovement && state.showActiveKillOverlay && state.kPos) {
       const kx = px(state.kPos.x);
       const ky = px(state.kPos.y);
       const kColor = resolveTeamColor(state.event?.killerTeam, 'accent');
@@ -903,8 +936,8 @@ function drawLiveRadarFrame(
       ctx.restore();
     }
 
-    // 3f. Active victim elimination marker
-    if (state.event && state.showActiveKillOverlay && state.vPos) {
+    // 3f. Active victim elimination marker (static kill-only mode only)
+    if (!state.hasMovement && state.event && state.showActiveKillOverlay && state.vPos) {
       const vx = px(state.vPos.x);
       const vy = px(state.vPos.y);
       ctx.save();
@@ -1070,8 +1103,21 @@ export default function Replay2D({
   onShareFeedback?: (message: string, tone: 'good' | 'warn') => void;
 }) {
   const hasMovement = Boolean(frames && frames.length >= 2);
+  const safeTickRate = tickRate > 0 ? tickRate : 64;
   const frameStartTick = hasMovement ? frames![0].tick : 0;
-  const frameEndTick = hasMovement ? frames![frames!.length - 1].tick : 0;
+  const lastFrameTick = hasMovement ? frames![frames!.length - 1].tick : 0;
+  const lastEventTick = useMemo(
+    () => events.reduce((max, ev) => (ev.tick != null && ev.tick > max ? ev.tick : max), 0),
+    [events],
+  );
+  const lastUtilityTick = useMemo(
+    () => (utility ?? []).reduce((max, u) => (u.tick > max ? u.tick : max), 0),
+    [utility],
+  );
+  // Always extend timeline past the final kill / utility + 1.5s aftermath so the last kill never gets cut off
+  const frameEndTick = hasMovement
+    ? Math.max(lastFrameTick, lastEventTick, lastUtilityTick) + Math.round(safeTickRate * 1.5)
+    : 0;
 
   const [index, setIndex] = useState(0);
   const [playTick, setPlayTick] = useState(frameStartTick);
@@ -1099,8 +1145,6 @@ export default function Replay2D({
   const recRafRef = useRef<number>(0);
   const pendingBlobUrlsRef = useRef<Set<string>>(new Set());
   const liveRadarStateRef = useRef<LiveRadarCanvasState | null>(null);
-
-  const safeTickRate = tickRate > 0 ? tickRate : 64;
 
   // In continuous movement mode, derive active kill index from current playTick
   const derivedKillIndex = useMemo(() => {
@@ -1136,6 +1180,15 @@ export default function Replay2D({
     const alpha = Math.max(0, Math.min(1, (playTick - fA.tick) / span));
     const mapB = new Map(fB.p.map((p) => [p.s, p]));
 
+    // Sync exact kill ticks so the victim flips to dead (×) immediately on the kill tick,
+    // including the final kill of the round after the last 2Hz position sample.
+    const deadByKillTick = new Set<string>();
+    for (const ev of events) {
+      if (ev.tick != null && ev.tick <= playTick && ev.victim) {
+        deadByKillTick.add(ev.victim.trim().toLowerCase());
+      }
+    }
+
     return fA.p
       .map((pA) => {
         const pB = mapB.get(pA.s);
@@ -1147,8 +1200,9 @@ export default function Replay2D({
           pA.yaw != null && pB?.yaw != null
             ? lerpAngle(pA.yaw, pB.yaw, alpha)
             : (pA.yaw ?? pB?.yaw);
-        const hp = alpha > 0.5 && pB ? pB.hp : pA.hp;
         const name = playerNames?.[pA.s] || pA.s.slice(-4);
+        const rawHp = alpha > 0.5 && pB ? pB.hp : pA.hp;
+        const hp = deadByKillTick.has(name.trim().toLowerCase()) ? 0 : rawHp;
         return {
           steamId: pA.s,
           name,
@@ -1160,7 +1214,7 @@ export default function Replay2D({
         };
       })
       .filter((p): p is NonNullable<typeof p> => p !== null);
-  }, [hasMovement, frames, config, playTick, playerNames]);
+  }, [hasMovement, frames, config, playTick, playerNames, events]);
 
   // Fading 3-second movement trails behind each living player
   const playerTrails = useMemo(() => {
@@ -1288,6 +1342,18 @@ export default function Replay2D({
       return { ev, killerPos, victimPos };
     });
   }, [events, config]);
+
+  // Crisp 1.25s fading gunfight tracer + impact ring for live 10P movement mode
+  const activeKillFlashes = useMemo(() => {
+    if (!hasMovement) return [];
+    const flashTicks = safeTickRate * 1.25;
+    return plottedEvents
+      .filter(({ ev }) => ev.tick != null && playTick >= ev.tick && playTick - ev.tick <= flashTicks)
+      .map(({ ev, killerPos, victimPos }) => {
+        const progress = Math.max(0, Math.min(1, (playTick - ev.tick!) / flashTicks));
+        return { ev, killerPos, victimPos, progress };
+      });
+  }, [hasMovement, plottedEvents, playTick, safeTickRate]);
 
   const hasAnyCoords = hasMovement || plottedEvents.some((p) => p.killerPos || p.victimPos);
 
@@ -1748,6 +1814,7 @@ export default function Replay2D({
     interpolatedPlayers,
     playerTrails,
     activeUtility,
+    activeKillFlashes,
     recentKills,
     aliveCounts,
     kPos,
@@ -2059,8 +2126,8 @@ export default function Replay2D({
                       );
                     })}
 
-                  {/* Active duel sightline (only rendered during an active kill window — never spoiled at round start!) */}
-                  {showActiveKillOverlay && kPos && vPos && (
+                  {/* Active duel sightline (static kill-only mode only) */}
+                  {!hasMovement && showActiveKillOverlay && kPos && vPos && (
                     <g>
                       <line
                         x1={kPos.x}
@@ -2094,6 +2161,40 @@ export default function Replay2D({
                       </line>
                     </g>
                   )}
+
+                  {/* Crisp 1.25s fading gunfight tracer + impact ring (10P live movement mode) */}
+                  {hasMovement &&
+                    activeKillFlashes.map((kf, fi) => {
+                      const fade = Math.max(0, 1 - kf.progress);
+                      const tracerColor = kf.ev.headshot ? 'var(--rg-bad)' : 'var(--rg-accent)';
+                      return (
+                        <g key={`kf-fx-${kf.ev.tick ?? fi}-${kf.ev.victim}`}>
+                          {kf.killerPos && kf.victimPos && (
+                            <line
+                              x1={kf.killerPos.x}
+                              y1={kf.killerPos.y}
+                              x2={kf.victimPos.x}
+                              y2={kf.victimPos.y}
+                              stroke={tracerColor}
+                              strokeOpacity={fade * 0.85}
+                              strokeWidth="0.5"
+                              strokeLinecap="round"
+                            />
+                          )}
+                          {kf.victimPos && (
+                            <circle
+                              cx={kf.victimPos.x}
+                              cy={kf.victimPos.y}
+                              r={1.4 + kf.progress * 2.8}
+                              fill="none"
+                              stroke="var(--rg-bad)"
+                              strokeOpacity={fade * 0.9}
+                              strokeWidth="0.48"
+                            />
+                          )}
+                        </g>
+                      );
+                    })}
 
                   {/* Active grenades (volumetric smoke, glowing molotov, expanding flash/HE) & pulsing C4 */}
                   {hasMovement &&
@@ -2282,8 +2383,8 @@ export default function Replay2D({
                       );
                     })}
 
-                  {/* Active killer beacon */}
-                  {showActiveKillOverlay && kPos && (
+                  {/* Active killer beacon (static kill-only mode only — 10P mode already renders live players) */}
+                  {!hasMovement && showActiveKillOverlay && kPos && (
                     <g>
                       <circle cx={kPos.x} cy={kPos.y} r="5.6" fill={`url(#${svgId}-kill-glow)`} />
                       {!reducedMotion && (
@@ -2311,8 +2412,8 @@ export default function Replay2D({
                     </g>
                   )}
 
-                  {/* Active victim elimination marker */}
-                  {event && showActiveKillOverlay && vPos && (
+                  {/* Active victim elimination marker (static kill-only mode only) */}
+                  {!hasMovement && event && showActiveKillOverlay && vPos && (
                     <g>
                       <circle cx={vPos.x} cy={vPos.y} r="5.6" fill={`url(#${svgId}-death-glow)`} />
                       <circle
@@ -2333,8 +2434,8 @@ export default function Replay2D({
                 </svg>
               )}
 
-              {/* In-radar player & weapon labels (clamped inside radar bounds) */}
-              {event && showActiveKillOverlay && kPos && (
+              {/* In-radar player & weapon labels (static kill-only mode only — 10P mode uses live nameplates + top-right killfeed) */}
+              {!hasMovement && event && showActiveKillOverlay && kPos && (
                 <div
                   className="pointer-events-none absolute z-10 flex items-center gap-1.5 rounded-md border border-white/15 bg-[var(--rg-n-950)]/90 px-2 py-0.5 font-mono text-[11px] leading-tight shadow-lg backdrop-blur-sm"
                   style={{
@@ -2355,7 +2456,7 @@ export default function Replay2D({
                 </div>
               )}
 
-              {event && showActiveKillOverlay && vPos && (
+              {!hasMovement && event && showActiveKillOverlay && vPos && (
                 <div
                   className="pointer-events-none absolute z-10 flex items-center gap-1 rounded-md border border-[var(--rg-bad)]/40 bg-[var(--rg-n-950)]/90 px-2 py-0.5 font-mono text-[11px] leading-tight shadow-lg backdrop-blur-sm"
                   style={{
