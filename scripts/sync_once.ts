@@ -1,6 +1,6 @@
 import 'dotenv/config';
 import supabase from '../lib/supabase';
-import { initSteamBot, waitForBot, isBotReady } from '../lib/demoDownloader';
+import { initSteamBot, waitForBot, isBotReady, logOffSteamBot } from '../lib/demoDownloader';
 import { syncAllPlayers } from '../lib/cronJobs';
 import {
   crawlQueue,
@@ -84,6 +84,8 @@ async function main() {
       if (idleStrikes >= 2) {
         const secs = Math.round((Date.now() - startedAt) / 1000);
         console.log(`[SyncOnce] All queues drained cleanly in ${secs}s. Exiting.`);
+        logOffSteamBot();
+        await new Promise((r) => setTimeout(r, 800));
         process.exit(0);
       }
     } else {
@@ -98,6 +100,8 @@ async function main() {
   }
 
   console.log(`[SyncOnce] Reached ${MAX_MINUTES}m time budget; remaining matches will continue on next scheduled run.`);
+  logOffSteamBot();
+  await new Promise((r) => setTimeout(r, 800));
   process.exit(0);
 }
 

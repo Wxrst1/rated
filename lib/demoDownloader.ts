@@ -59,6 +59,22 @@ let botInitPromise: Promise<void> | null = null
 let triedEnvOnce = false
 let botReconnectTimer: ReturnType<typeof setTimeout> | null = null
 
+export function logOffSteamBot(): void {
+  if (botReconnectTimer) {
+    clearTimeout(botReconnectTimer)
+    botReconnectTimer = null
+  }
+  botReady = false
+  botInitPromise = null
+  if (client) {
+    try {
+      client.logOff()
+    } catch {}
+    client = null
+    csgo = null
+  }
+}
+
 export function pauseSteamBotForWorker(resumeAfterMs = 15 * 60 * 1000): void {
   if (botReconnectTimer) {
     clearTimeout(botReconnectTimer)
@@ -228,9 +244,25 @@ export async function initSteamBot(): Promise<void> {
     client.on('loggedOn', () => {
       closeGuardPrompt()
       console.log('[Bot] ✅ Logged into Steam')
-      client.setPersona(SteamUser.EPersonaState.Online)
+      // Default to Invisible so Steam friends never get spammed with Online/Offline/Playing CS2 popups
+      // while Render wakes or GitHub Actions syncs demos. Invisible still supports friend requests, DMs, and CS2 GC!
+      const personaMode = (process.env.STEAM_BOT_PERSONA || 'invisible').trim().toLowerCase()
+      const personaState =
+        personaMode === 'online'
+          ? SteamUser.EPersonaState.Online
+          : personaMode === 'away'
+            ? SteamUser.EPersonaState.Away
+            : SteamUser.EPersonaState.Invisible
+      client.setPersona(personaState)
+
+      // When SKIP_DEMO_PARSE=true (Render web host), skip launching CS2 GC here — only the demo worker needs AppID 730.
+      if (process.env.SKIP_DEMO_PARSE === 'true') {
+        botReady = true
+        resolve()
+        return
+      }
       setTimeout(() => {
-        if (client.gamesPlayed) client.gamesPlayed([730])
+        if (client?.gamesPlayed) client.gamesPlayed([730])
       }, 2000)
     })
 

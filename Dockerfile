@@ -33,6 +33,7 @@ ENV TRUST_PROXY=1
 RUN apt-get update && apt-get install -y --no-install-recommends \
     ca-certificates \
     curl \
+    fonts-dejavu-core \
   && rm -rf /var/lib/apt/lists/*
 
 COPY package.json package-lock.json ./

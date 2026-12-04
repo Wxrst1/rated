@@ -85,7 +85,7 @@ test('isValidDiscordWebhook strictly allows only official Discord webhook URLs',
   assert.equal(isValidDiscordWebhook(''), false);
 });
 
-test('buildSteamMatchDm formats crisp player stats and direct match link', () => {
+test('buildSteamMatchDm formats dynamic highlight messages and direct match link with UTM', () => {
   const msg = buildSteamMatchDm({
     matchId: 'match-123',
     map: 'de_dust2',
@@ -94,9 +94,44 @@ test('buildSteamMatchDm formats crisp player stats and direct match link', () =>
     player: sampleMatch.players[0],
     appUrl: 'https://rated.example.com/',
   });
-  assert.ok(msg.includes('[Rated] Dust II (13-5 · WIN)'));
-  assert.ok(msg.includes('24/13 · 98 ADR · 1.48 Rating'));
-  assert.ok(msg.includes('https://rated.example.com/match/match-123?player=76561198000000001'));
+  assert.ok(msg.includes('Dust II'));
+  assert.ok(msg.includes('ACE!') || msg.includes('1v3') || msg.includes('1.48'));
+  assert.ok(
+    msg.includes(
+      'https://rated.example.com/match/match-123?player=76561198000000001&utm_source=steam-bot&utm_campaign=match_report',
+    ),
+  );
+
+  // Fallback for quiet match with no rare highlights
+  const quietMsg = buildSteamMatchDm({
+    matchId: 'match-quiet',
+    map: 'de_mirage',
+    scoreTeam1: 13,
+    scoreTeam2: 11,
+    player: {
+      ...sampleMatch.players[0],
+      kills5: 0,
+      kills4: 0,
+      clutch1v1: 0,
+      clutch1v2: 0,
+      clutch1v3: 0,
+      clutch1v4: 0,
+      clutch1v5: 0,
+      smokeKills: 0,
+      wallbangKills: 0,
+      weaponStats: {},
+      rating: 1.05,
+      assists: 2,
+      tradeDeaths: 1,
+      utilityDamage: 40,
+      enemiesFlashed: 3,
+      firstKills: 1,
+      hsPercent: 40,
+    },
+    appUrl: 'https://rated.example.com',
+  });
+  assert.ok(quietMsg.includes('Mirage (13-11 · WIN)'));
+  assert.ok(quietMsg.includes('https://rated.example.com/match/match-quiet?player=76561198000000001'));
 });
 
 test('notifyMatchAnalyzed posts Discord embed, DMs only registered friends, and deduplicates', async () => {
