@@ -16,7 +16,9 @@ export async function loadProfileHistory({ steamData, player, steamId }: {
     steamId: string;
 }, { supabase, fetchSteamMatches }: Pick<ServerDependencies, 'supabase' | 'fetchSteamMatches'>) {
     // --- Fetch Matches (FACEIT + OFFICIAL + INTERNAL) ---
-    const faceitMatches = steamData.faceit?.recentResults || [];
+    const faceitMatches = Array.isArray((steamData.faceit as any)?.recentMatches)
+        ? (steamData.faceit as any).recentMatches
+        : [];
     let officialMatches: any[] = [];
     if (player?.auth_code) {
         officialMatches = await fetchSteamMatches(steamId, player.auth_code);
@@ -150,15 +152,22 @@ export async function loadProfileHistory({ steamData, player, steamId }: {
     }).filter(Boolean);
     return { matchSteamId, dbStatsRows, matchIds, matchesMap, internalizedMatches, officialMatches, faceitMatches };
 }
-export async function mergeProfileHistory({ internalizedMatches, officialMatches, matchSteamId }: Pick<Awaited<ReturnType<typeof loadProfileHistory>>, 'internalizedMatches' | 'officialMatches' | 'matchSteamId'>, { supabase }: Pick<ServerDependencies, 'supabase'>) {
+export async function mergeProfileHistory({ internalizedMatches, officialMatches, faceitMatches = [], matchSteamId }: Pick<Awaited<ReturnType<typeof loadProfileHistory>>, 'internalizedMatches' | 'officialMatches' | 'faceitMatches' | 'matchSteamId'>, { supabase }: Pick<ServerDependencies, 'supabase'>) {
     // --- Deduplicate and sort all sources --- 
-    // PRECEDENCE: INTERNAL (with stats) > OFFICIAL (Steam metadata only) > CRAWLER (Queued)
+    // PRECEDENCE: INTERNAL (with stats) > FACEIT > OFFICIAL (Steam metadata only) > CRAWLER (Queued)
     const dedupeMap = new Map();
     // 1. Internal matches (highest precedence)
     internalizedMatches.forEach(m => {
         const dKey = (m.shareCode || m.id)?.toString();
         if (dKey)
             dedupeMap.set(dKey, m);
+    });
+    // 1.5 FACEIT matches
+    faceitMatches.forEach((m: any) => {
+        const fid = (m?.id || m?.matchId)?.toString();
+        if (fid && !dedupeMap.has(fid)) {
+            dedupeMap.set(fid, m);
+        }
     });
     // 2. Official matches
     officialMatches.forEach(m => {

@@ -149,7 +149,8 @@ export function registerMatchDetails(app: Express, { supabase, resolveSteamProfi
             const isShareCode = typeof matchId === 'string' && /^CSGO(?:-[A-Za-z0-9]{5}){5}$/.test(matchId);
             const isUUID = typeof matchId === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(matchId);
             const isNumericMatchId = typeof matchId === 'string' && /^\d{1,24}$/.test(matchId);
-            if (!isShareCode && !isUUID && !isNumericMatchId) {
+            const isFaceitMatchId = typeof matchId === 'string' && /^1-[0-9a-f-]{8,64}$/i.test(matchId);
+            if (!isShareCode && !isUUID && !isNumericMatchId && !isFaceitMatchId) {
                 return res.status(400).json({ error: 'Valid Match ID or Share Code is required' });
             }
             const bypassCache = req.query?.fresh === '1';
@@ -159,6 +160,93 @@ export function registerMatchDetails(app: Express, { supabase, resolveSteamProfi
                 if (cached && cached.expiresAt > Date.now()) {
                     return res.json(cached.payload);
                 }
+            }
+            if (isFaceitMatchId) {
+                const apiKey = process.env.FACEIT_API_KEY?.trim();
+                if (!apiKey) return res.status(503).json({ error: 'FACEIT API key not configured' });
+                const [metaRes, statsRes] = await Promise.all([
+                    fetch(`https://open.faceit.com/data/v4/matches/${encodeURIComponent(matchId)}`, { headers: { Authorization: `Bearer ${apiKey}` } }),
+                    fetch(`https://open.faceit.com/data/v4/matches/${encodeURIComponent(matchId)}/stats`, { headers: { Authorization: `Bearer ${apiKey}` } }),
+                ]);
+                if (!metaRes.ok && !statsRes.ok) return res.status(404).json({ error: 'FACEIT match not found' });
+                const meta: any = metaRes.ok ? await metaRes.json() : null;
+                const fStats: any = statsRes.ok ? await statsRes.json() : null;
+                const round0 = fStats?.rounds?.[0];
+                const rosterByFaceitId = new Map<string, { steamId: string; avatar: string | null; nickname: string }>();
+                for (const faction of ['faction1', 'faction2']) {
+                    for (const rp of meta?.teams?.[faction]?.roster || []) {
+                        if (rp?.player_id) {
+                            rosterByFaceitId.set(rp.player_id, {
+                                steamId: rp.game_player_id || rp.player_id,
+                                avatar: rp.avatar || null,
+                                nickname: rp.nickname || rp.game_player_name || 'Player',
+                            });
+                        }
+                    }
+                }
+                const teams = round0?.teams || [];
+                const mapFaceitPlayer = (p: any, teamNum: number) => {
+                    const ps = p?.player_stats || {};
+                    const roster = rosterByFaceitId.get(p.player_id);
+                    const kills = Number(ps.Kills || 0);
+                    const deaths = Number(ps.Deaths || 0);
+                    const assists = Number(ps.Assists || 0);
+                    const adr = Number(ps.ADR || 0);
+                    const kr = Number(ps['K/R Ratio'] || 0);
+                    const rating = kr > 0 || adr > 0 ? Math.round(((kr * 0.65 + (adr / 85) * 0.35)) * 100) / 100 : 0;
+                    return {
+                        steamId: roster?.steamId || p.player_id,
+                        name: p.nickname || roster?.nickname || 'Player',
+                        avatar: roster?.avatar || null,
+                        registered: false,
+                        teamNumber: teamNum,
+                        kills,
+                        deaths,
+                        assists,
+                        headshots: Number(ps.Headshots || 0),
+                        hsPercent: Number(ps['Headshots %'] || 0),
+                        adr,
+                        kast: 0,
+                        rating,
+                        kd: Number(ps['K/D Ratio'] || (deaths > 0 ? kills / deaths : kills)),
+                        clutch1v1: Number(ps['1v1Wins'] || 0),
+                        clutch1v2: Number(ps['1v2Wins'] || 0),
+                        clutch1v3: 0,
+                        clutch1v4: 0,
+                        clutch1v5: 0,
+                        kills3: Number(ps['Triple Kills'] || 0),
+                        kills4: Number(ps['Quadro Kills'] || 0),
+                        kills5: Number(ps['Penta Kills'] || 0),
+                    };
+                };
+                const team1 = (teams[0]?.players || []).map((p: any) => mapFaceitPlayer(p, 2));
+                const team2 = (teams[1]?.players || []).map((p: any) => mapFaceitPlayer(p, 3));
+                const score1 = Number(teams[0]?.team_stats?.['Final Score'] ?? meta?.results?.score?.faction1 ?? 0);
+                const score2 = Number(teams[1]?.team_stats?.['Final Score'] ?? meta?.results?.score?.faction2 ?? 0);
+                const payload = {
+                    match: {
+                        id: matchId,
+                        matchId,
+                        shareCode: matchId,
+                        map: round0?.round_stats?.Map || meta?.voting?.map?.pick?.[0] || 'Unknown',
+                        playedAt: meta?.finished_at ? new Date(meta.finished_at * 1000).toISOString() : new Date().toISOString(),
+                        scoreTeam1: score1,
+                        scoreTeam2: score2,
+                        gameMode: 'faceit',
+                        tickRate: 128,
+                        durationSeconds: meta?.finished_at && meta?.started_at ? Math.max(0, meta.finished_at - meta.started_at) : 0,
+                    },
+                    team1,
+                    team2,
+                    players: [...team1, ...team2],
+                    rounds: [],
+                    killLog: [],
+                    clutches: [],
+                    openingKills: {},
+                    openingDeaths: {},
+                };
+                matchDetailCache.set(cacheKey, { payload, expiresAt: Date.now() + 60_000 });
+                return res.json(payload);
             }
             // Get match info
             let query = supabase.from('matches').select('id, match_id, share_code, map, played_at, score_team1, score_team2, game_mode, tick_rate, round_history');

@@ -154,7 +154,7 @@ export function registerPlayerProfile(app: Express, { supabase, getSteamPlayer, 
             // --- Fetch Aggregated Database Stats ---
             const { data: dbStats } = await supabase.rpc('get_player_stats', { p_steam_id: matchSteamId });
             const dbProfile = dbStats?.[0];
-            const dedupeMap = await mergeProfileHistory({ internalizedMatches, officialMatches, matchSteamId }, { supabase });
+            const dedupeMap = await mergeProfileHistory({ internalizedMatches, officialMatches, faceitMatches, matchSteamId }, { supabase });
             const ratedSkillData = await loadMapSkillData(matchSteamId, { supabase });
             const allMatches = decorateProfileHistory(dedupeMap, steamData);
             const { finalStats, aggregates, accountStatus, behavioralAnomalies, behavioralScore, mapStats, recentForm, totalW, totalL, totalT, winRate } = await loadProfileSummary({ internalizedMatches, dbProfile, steamData, allMatches }, { supabase }, matchSteamId);

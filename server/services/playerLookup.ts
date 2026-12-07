@@ -61,11 +61,103 @@ export function createPlayerLookup({ supabase, STEAM_API_KEY, getPlayerRating }:
             const playerId = typeof playerData.player_id === 'string' ? playerData.player_id : '';
             if (!playerId)
                 return null;
-            // Fetch competitive stats
-            const statsRes = await fetch(`https://open.faceit.com/data/v4/players/${encodeURIComponent(playerId)}/stats/cs2`, {
-                headers: { 'Authorization': `Bearer ${apiKey}` }
-            });
+            // Fetch competitive stats + recent CS2 match history in parallel
+            const [statsRes, historyRes] = await Promise.all([
+                fetch(`https://open.faceit.com/data/v4/players/${encodeURIComponent(playerId)}/stats/cs2`, {
+                    headers: { 'Authorization': `Bearer ${apiKey}` }
+                }),
+                fetch(`https://open.faceit.com/data/v4/players/${encodeURIComponent(playerId)}/history?game=cs2&limit=15`, {
+                    headers: { 'Authorization': `Bearer ${apiKey}` }
+                }),
+            ]);
             const statsData: any = statsRes.ok ? await statsRes.json() : null;
+            const historyData: any = historyRes.ok ? await historyRes.json() : null;
+            const historyItems: any[] = Array.isArray(historyData?.items) ? historyData.items : [];
+
+            const faceitMatches = (await Promise.all(
+                historyItems.map(async (item: any) => {
+                    const matchId = item?.match_id;
+                    if (!matchId) return null;
+                    try {
+                        const mRes = await fetch(`https://open.faceit.com/data/v4/matches/${encodeURIComponent(matchId)}/stats`, {
+                            headers: { 'Authorization': `Bearer ${apiKey}` }
+                        });
+                        const mStats: any = mRes.ok ? await mRes.json() : null;
+                        const round0 = mStats?.rounds?.[0];
+                        const allFaceitPlayers = (round0?.teams || []).flatMap((t: any) => t.players || []);
+                        const myStats = allFaceitPlayers.find((p: any) => p.player_id === playerId)?.player_stats;
+
+                        const inFaction1 = item?.teams?.faction1?.players?.some((p: any) => p.player_id === playerId);
+                        const inFaction2 = item?.teams?.faction2?.players?.some((p: any) => p.player_id === playerId);
+                        const myFaction = inFaction1 ? 'faction1' : inFaction2 ? 'faction2' : null;
+                        const oppFaction = myFaction === 'faction1' ? 'faction2' : 'faction1';
+                        const winner = item?.results?.winner;
+                        const result = myFaction && winner
+                            ? (winner === myFaction ? 'WIN' : 'LOSS')
+                            : (myStats?.Result === '1' ? 'WIN' : myStats?.Result === '0' ? 'LOSS' : 'TIE');
+
+                        const rawScore = item?.results?.score || {};
+                        const myScore = myFaction && rawScore[myFaction] != null ? Number(rawScore[myFaction]) : null;
+                        const oppScore = myFaction && rawScore[oppFaction] != null ? Number(rawScore[oppFaction]) : null;
+                        const score = myScore != null && oppScore != null
+                            ? `${myScore}–${oppScore}`
+                            : (round0?.round_stats?.Score ? String(round0.round_stats.Score).replace(/\s*\/\s*/, '–') : '—');
+
+                        const kills = Number(myStats?.Kills || 0);
+                        const deaths = Number(myStats?.Deaths || 0);
+                        const assists = Number(myStats?.Assists || 0);
+                        const adr = Number(myStats?.ADR || 0);
+                        const kr = Number(myStats?.['K/R Ratio'] || 0);
+                        const kd = Number(myStats?.['K/D Ratio'] || (deaths > 0 ? kills / deaths : kills));
+                        const hsPercent = Number(myStats?.['Headshots %'] || 0);
+                        const estRating = kr > 0 || adr > 0
+                            ? Math.round(((kr * 0.65 + (adr / 85) * 0.35)) * 100) / 100
+                            : 0;
+
+                        return {
+                            id: matchId,
+                            matchId,
+                            shareCode: matchId,
+                            map: round0?.round_stats?.Map || item?.voting?.map?.pick?.[0] || 'Unknown',
+                            gameMode: 'faceit',
+                            time: Number(item.finished_at || item.started_at || 0),
+                            result,
+                            score,
+                            kills,
+                            deaths,
+                            assists,
+                            adr,
+                            kd,
+                            rating: estRating,
+                            hsPercent,
+                            hs: `${Math.round(hsPercent)}%`,
+                            firstKills: Number(myStats?.['First Kills'] || 0),
+                            multiKills: {
+                                k3: Number(myStats?.['Triple Kills'] || 0),
+                                k4: Number(myStats?.['Quadro Kills'] || 0),
+                                k5: Number(myStats?.['Penta Kills'] || 0),
+                            },
+                            clutches: {
+                                v1: Number(myStats?.['1v1Wins'] || 0),
+                                v2: Number(myStats?.['1v2Wins'] || 0),
+                                v3: 0,
+                                v4: 0,
+                                v5: 0,
+                            },
+                            utilityStats: myStats ? {
+                                utilityDamage: Number(myStats['Utility Damage'] || 0),
+                                enemiesFlashed: Number(myStats['Enemies Flashed'] || 0),
+                                flashDuration: 0,
+                            } : null,
+                            faceitElo: playerData.games?.cs2?.faceit_elo || 0,
+                            source: 'FACEIT',
+                        };
+                    } catch {
+                        return null;
+                    }
+                })
+            )).filter(Boolean);
+
             const lifetime = statsData?.lifetime || {};
             return {
                 nickname: playerData.nickname || null,
@@ -76,6 +168,7 @@ export function createPlayerLookup({ supabase, STEAM_API_KEY, getPlayerRating }:
                 winRate: parseFloat(lifetime['Win Rate %'] || "0"),
                 matches: parseInt(lifetime['Matches'] || "0"),
                 recentResults: lifetime['Recent Results'] || [],
+                recentMatches: faceitMatches,
                 url: playerData.faceit_url?.replace('{lang}', 'en')
             };
         }
