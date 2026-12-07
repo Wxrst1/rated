@@ -165,14 +165,20 @@ export function registerMatchDetails(app: Express, { supabase, resolveSteamProfi
                 const apiKey = process.env.FACEIT_API_KEY?.trim();
                 if (!apiKey) return res.status(503).json({ error: 'FACEIT API key not configured' });
                 const [metaRes, statsRes] = await Promise.all([
-                    fetch(`https://open.faceit.com/data/v4/matches/${encodeURIComponent(matchId)}`, { headers: { Authorization: `Bearer ${apiKey}` } }),
-                    fetch(`https://open.faceit.com/data/v4/matches/${encodeURIComponent(matchId)}/stats`, { headers: { Authorization: `Bearer ${apiKey}` } }),
+                    fetch(`https://open.faceit.com/data/v4/matches/${encodeURIComponent(matchId)}`, {
+                        headers: { Authorization: `Bearer ${apiKey}` },
+                        signal: AbortSignal.timeout(5000),
+                    }),
+                    fetch(`https://open.faceit.com/data/v4/matches/${encodeURIComponent(matchId)}/stats`, {
+                        headers: { Authorization: `Bearer ${apiKey}` },
+                        signal: AbortSignal.timeout(5000),
+                    }),
                 ]);
                 if (!metaRes.ok && !statsRes.ok) return res.status(404).json({ error: 'FACEIT match not found' });
                 const meta: any = metaRes.ok ? await metaRes.json() : null;
                 const fStats: any = statsRes.ok ? await statsRes.json() : null;
                 const round0 = fStats?.rounds?.[0];
-                const rosterByFaceitId = new Map<string, { steamId: string; avatar: string | null; nickname: string }>();
+                const rosterByFaceitId = new Map<string, { steamId: string; avatar: string | null; nickname: string; gamePlayerName: string | null; skillLevel: number }>();
                 for (const faction of ['faction1', 'faction2']) {
                     for (const rp of meta?.teams?.[faction]?.roster || []) {
                         if (rp?.player_id) {
@@ -180,25 +186,125 @@ export function registerMatchDetails(app: Express, { supabase, resolveSteamProfi
                                 steamId: rp.game_player_id || rp.player_id,
                                 avatar: rp.avatar || null,
                                 nickname: rp.nickname || rp.game_player_name || 'Player',
+                                gamePlayerName: rp.game_player_name || null,
+                                skillLevel: Number(rp.game_skill_level || 0),
                             });
                         }
                     }
                 }
                 const teams = round0?.teams || [];
+                const faceitSteamIds = Array.from(rosterByFaceitId.values())
+                    .map(r => r.steamId)
+                    .filter(sid => /^\d{17}$/.test(String(sid || '')));
+
+                const [profileMap, { data: reputations }, bansMap, faceitBansMap, { data: careerRows }] = faceitSteamIds.length > 0
+                    ? await Promise.all([
+                        resolveSteamProfiles(faceitSteamIds),
+                        supabase.from('reputation_scores').select('user_id, score, total_votes').in('user_id', faceitSteamIds),
+                        fetchEncounterBans(faceitSteamIds),
+                        fetchFaceitBans(faceitSteamIds),
+                        supabase
+                            .from('player_match_stats')
+                            .select('steam_id, preaim_percent, avg_time_to_damage, hs_percent, rating')
+                            .in('steam_id', faceitSteamIds)
+                            .limit(1000),
+                    ])
+                    : [
+                        new Map<string, { name: string; avatar: string | null; registered: boolean; memberSince?: string | null }>(),
+                        { data: [] },
+                        new Map<string, { vacBanned: boolean; vacBans: number; gameBans: number; daysSinceLastBan: number }>(),
+                        new Map<string, FaceitBanRecord[]>(),
+                        { data: [] },
+                    ];
+
+                const repMap = new Map<string, { score: number; votes: number }>();
+                for (const r of reputations || []) {
+                    if (typeof r.score === 'number' && Number.isFinite(r.score)) {
+                        repMap.set(r.user_id, { score: r.score, votes: Number(r.total_votes || 0) });
+                    }
+                }
+                const careerAgg = new Map<string, { matches: number; preaimSum: number; preaimN: number; ttdSum: number; ttdN: number; hsSum: number; hsN: number; ratingSum: number; ratingN: number }>();
+                for (const row of careerRows || []) {
+                    const sid = String(row.steam_id || '');
+                    if (!sid) continue;
+                    const agg = careerAgg.get(sid) || { matches: 0, preaimSum: 0, preaimN: 0, ttdSum: 0, ttdN: 0, hsSum: 0, hsN: 0, ratingSum: 0, ratingN: 0 };
+                    agg.matches++;
+                    if (typeof row.preaim_percent === 'number' && Number.isFinite(row.preaim_percent) && row.preaim_percent > 0 && row.preaim_percent <= 45) {
+                        agg.preaimSum += row.preaim_percent;
+                        agg.preaimN++;
+                    }
+                    if (typeof row.avg_time_to_damage === 'number' && Number.isFinite(row.avg_time_to_damage) && row.avg_time_to_damage >= 50 && row.avg_time_to_damage <= 3000) {
+                        agg.ttdSum += row.avg_time_to_damage;
+                        agg.ttdN++;
+                    }
+                    if (typeof row.hs_percent === 'number' && Number.isFinite(row.hs_percent) && row.hs_percent >= 0 && row.hs_percent <= 100) {
+                        agg.hsSum += row.hs_percent;
+                        agg.hsN++;
+                    }
+                    if (typeof row.rating === 'number' && Number.isFinite(row.rating) && row.rating > 0) {
+                        agg.ratingSum += row.rating;
+                        agg.ratingN++;
+                    }
+                    careerAgg.set(sid, agg);
+                }
+
                 const mapFaceitPlayer = (p: any, teamNum: number) => {
                     const ps = p?.player_stats || {};
                     const roster = rosterByFaceitId.get(p.player_id);
+                    const sid = roster?.steamId || p.player_id;
+                    const steamProf = profileMap.get(sid);
                     const kills = Number(ps.Kills || 0);
                     const deaths = Number(ps.Deaths || 0);
                     const assists = Number(ps.Assists || 0);
                     const adr = Number(ps.ADR || 0);
                     const kr = Number(ps['K/R Ratio'] || 0);
                     const rating = kr > 0 || adr > 0 ? Math.round(((kr * 0.65 + (adr / 85) * 0.35)) * 100) / 100 : 0;
+
+                    const flags: Array<{ type: string; severity: 'high' | 'medium' | 'low'; description: string }> = [];
+                    const ban = bansMap.get(sid);
+                    if (ban?.vacBanned) {
+                        flags.push({
+                            type: 'VAC Ban',
+                            severity: 'high',
+                            description: `${ban.vacBans || 1} VAC ban(s) recorded on Steam (${ban.daysSinceLastBan}d ago).`,
+                        });
+                    }
+                    const fBans = faceitBansMap.get(sid) || [];
+                    for (const fb of fBans) {
+                        const cleanReason = String(fb.reason || 'FACEIT Ban').trim();
+                        flags.push({
+                            type: 'FACEIT Ban',
+                            severity: /cheat|smurf|ban evasion|multi/i.test(cleanReason) ? 'high' : 'medium',
+                            description: `FACEIT infraction on record: ${cleanReason}.`,
+                        });
+                    }
+                    const career = careerAgg.get(sid);
+                    const rep = repMap.get(sid);
+                    const careerCount = Math.max(1, career?.matches || 0);
+                    const ratedTrust = computeMatchTrustScore({
+                        careerCount,
+                        registered: Boolean(steamProf?.registered),
+                        vacBanned: Boolean(ban?.vacBanned),
+                        faceitBans: fBans,
+                        flags,
+                        reputation: rep ?? null,
+                    });
+
+                    const resolvedName = steamProf?.name && !steamProf.name.startsWith('Player_')
+                        ? steamProf.name
+                        : (roster?.gamePlayerName || p.nickname || roster?.nickname || 'Player');
+
                     return {
-                        steamId: roster?.steamId || p.player_id,
-                        name: p.nickname || roster?.nickname || 'Player',
-                        avatar: roster?.avatar || null,
-                        registered: false,
+                        steamId: sid,
+                        name: sanitizeMatchPlayerName(resolvedName, sid),
+                        faceitNickname: p.nickname || roster?.nickname || null,
+                        avatar: steamProf?.avatar || roster?.avatar || null,
+                        registered: Boolean(steamProf?.registered),
+                        memberSince: steamProf?.memberSince ?? null,
+                        faceitLevel: roster?.skillLevel || 0,
+                        tr: ratedTrust.tr,
+                        trSample: ratedTrust.trSample,
+                        flags,
                         teamNumber: teamNum,
                         kills,
                         deaths,
@@ -245,7 +351,7 @@ export function registerMatchDetails(app: Express, { supabase, resolveSteamProfi
                     openingKills: {},
                     openingDeaths: {},
                 };
-                matchDetailCache.set(cacheKey, { payload, expiresAt: Date.now() + 60_000 });
+                matchDetailCache.set(cacheKey, { payload, expiresAt: Date.now() + 5 * 60_000 });
                 return res.json(payload);
             }
             // Get match info

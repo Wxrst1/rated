@@ -31,11 +31,14 @@ type DensePlayerMatch = PlayerMatch & {
 interface ExpandedMatchPlayer {
   steamId: string;
   name: string;
+  faceitNickname?: string | null;
   avatar?: string | null;
   registered?: boolean;
   memberSince?: string | null;
   premierRatingAfter?: number;
   premierRatingBefore?: number;
+  faceitLevel?: number | null;
+  faceitElo?: number | null;
   tr?: number | null;
   trSample?: number;
   kills: number;
@@ -158,7 +161,11 @@ function ExpandedTeamTable({
                 }`}
               >
                 <div className="flex min-w-0 items-center gap-1.5">
-                  <Link to={`/player/${p.steamId}`} className="flex min-w-0 items-center gap-2 hover:text-[var(--rg-accent)]">
+                  <Link
+                    to={`/player/${p.steamId}`}
+                    title={p.faceitNickname && p.faceitNickname.toLowerCase() !== cleanName.toLowerCase() ? `${cleanName} (FACEIT: ${p.faceitNickname})` : cleanName}
+                    className="flex min-w-0 items-center gap-2 hover:text-[var(--rg-accent)]"
+                  >
                     {p.avatar ? (
                       <img src={p.avatar} alt="" className="h-6 w-6 shrink-0 rounded border border-white/10 object-cover" loading="lazy" />
                     ) : (
@@ -178,7 +185,19 @@ function ExpandedTeamTable({
                 </div>
 
                 <div className="flex items-center justify-center">
-                  {premier > 100 ? (
+                  {Number(p.faceitLevel || 0) > 0 ? (
+                    (() => {
+                      const fLvl = Number(p.faceitLevel);
+                      const fIcon = getFaceitIcon(fLvl);
+                      return fIcon ? (
+                        <img src={fIcon} alt={`FACEIT Level ${fLvl}`} title={`FACEIT Level ${fLvl}`} className="h-5 w-5" />
+                      ) : (
+                        <span className="rounded border border-[#ff5500]/40 bg-[#ff5500]/15 px-1.5 py-0.5 font-mono text-[11px] font-bold text-[#ff5500]">
+                          L{fLvl}
+                        </span>
+                      );
+                    })()
+                  ) : premier > 100 ? (
                     <span className="relative inline-flex items-center justify-center">
                       <img src={getPremierBadge(premier)} alt={`Premier ${premier}`} className="h-5 w-auto" />
                       <span

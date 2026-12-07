@@ -46,17 +46,29 @@ export function createPlayerLookup({ supabase, STEAM_API_KEY, getPlayerRating }:
             return [];
         }
     }
+    const faceitProfileCache = new Map<string, { value: any; expiresAt: number }>();
+    const faceitMatchStatsCache = new Map<string, { value: any; expiresAt: number }>();
+    const FACEIT_PROFILE_TTL_MS = 5 * 60_000;
+    const FACEIT_MATCH_STATS_TTL_MS = 6 * 60 * 60_000;
+
     async function fetchFaceitStats(steamId: string) {
         try {
-            const apiKey = process.env.FACEIT_API_KEY;
+            const apiKey = process.env.FACEIT_API_KEY?.trim();
             if (!apiKey)
                 return null;
+            const cachedProfile = faceitProfileCache.get(steamId);
+            if (cachedProfile && cachedProfile.expiresAt > Date.now()) {
+                return cachedProfile.value;
+            }
             // Mapping via game_player_id
             const playerRes = await fetch(`https://open.faceit.com/data/v4/players?game=cs2&game_player_id=${encodeURIComponent(steamId)}`, {
-                headers: { 'Authorization': `Bearer ${apiKey}` }
+                headers: { 'Authorization': `Bearer ${apiKey}` },
+                signal: AbortSignal.timeout(4000),
             });
-            if (!playerRes.ok)
+            if (!playerRes.ok) {
+                faceitProfileCache.set(steamId, { value: null, expiresAt: Date.now() + 60_000 });
                 return null;
+            }
             const playerData: any = await playerRes.json();
             const playerId = typeof playerData.player_id === 'string' ? playerData.player_id : '';
             if (!playerId)
@@ -64,10 +76,12 @@ export function createPlayerLookup({ supabase, STEAM_API_KEY, getPlayerRating }:
             // Fetch competitive stats + recent CS2 match history in parallel
             const [statsRes, historyRes] = await Promise.all([
                 fetch(`https://open.faceit.com/data/v4/players/${encodeURIComponent(playerId)}/stats/cs2`, {
-                    headers: { 'Authorization': `Bearer ${apiKey}` }
+                    headers: { 'Authorization': `Bearer ${apiKey}` },
+                    signal: AbortSignal.timeout(4000),
                 }),
-                fetch(`https://open.faceit.com/data/v4/players/${encodeURIComponent(playerId)}/history?game=cs2&limit=15`, {
-                    headers: { 'Authorization': `Bearer ${apiKey}` }
+                fetch(`https://open.faceit.com/data/v4/players/${encodeURIComponent(playerId)}/history?game=cs2&limit=12`, {
+                    headers: { 'Authorization': `Bearer ${apiKey}` },
+                    signal: AbortSignal.timeout(4000),
                 }),
             ]);
             const statsData: any = statsRes.ok ? await statsRes.json() : null;
@@ -79,10 +93,22 @@ export function createPlayerLookup({ supabase, STEAM_API_KEY, getPlayerRating }:
                     const matchId = item?.match_id;
                     if (!matchId) return null;
                     try {
-                        const mRes = await fetch(`https://open.faceit.com/data/v4/matches/${encodeURIComponent(matchId)}/stats`, {
-                            headers: { 'Authorization': `Bearer ${apiKey}` }
-                        });
-                        const mStats: any = mRes.ok ? await mRes.json() : null;
+                        const cachedMatch = faceitMatchStatsCache.get(matchId);
+                        let mStats: any = cachedMatch && cachedMatch.expiresAt > Date.now() ? cachedMatch.value : undefined;
+                        if (mStats === undefined) {
+                            const mRes = await fetch(`https://open.faceit.com/data/v4/matches/${encodeURIComponent(matchId)}/stats`, {
+                                headers: { 'Authorization': `Bearer ${apiKey}` },
+                                signal: AbortSignal.timeout(4000),
+                            });
+                            mStats = mRes.ok ? await mRes.json() : null;
+                            if (mStats) {
+                                faceitMatchStatsCache.set(matchId, { value: mStats, expiresAt: Date.now() + FACEIT_MATCH_STATS_TTL_MS });
+                                if (faceitMatchStatsCache.size > 500) {
+                                    const firstKey = faceitMatchStatsCache.keys().next().value;
+                                    if (firstKey) faceitMatchStatsCache.delete(firstKey);
+                                }
+                            }
+                        }
                         const round0 = mStats?.rounds?.[0];
                         const allFaceitPlayers = (round0?.teams || []).flatMap((t: any) => t.players || []);
                         const myStats = allFaceitPlayers.find((p: any) => p.player_id === playerId)?.player_stats;
@@ -160,7 +186,7 @@ export function createPlayerLookup({ supabase, STEAM_API_KEY, getPlayerRating }:
             )).filter(Boolean);
 
             const lifetime = statsData?.lifetime || {};
-            return {
+            const result = {
                 nickname: playerData.nickname || null,
                 level: playerData.games?.cs2?.skill_level || 1,
                 elo: playerData.games?.cs2?.faceit_elo || 0,
@@ -172,6 +198,12 @@ export function createPlayerLookup({ supabase, STEAM_API_KEY, getPlayerRating }:
                 recentMatches: faceitMatches,
                 url: playerData.faceit_url?.replace('{lang}', 'en')
             };
+            faceitProfileCache.set(steamId, { value: result, expiresAt: Date.now() + FACEIT_PROFILE_TTL_MS });
+            if (faceitProfileCache.size > 200) {
+                const firstKey = faceitProfileCache.keys().next().value;
+                if (firstKey) faceitProfileCache.delete(firstKey);
+            }
+            return result;
         }
         catch (e) {
             return null;
