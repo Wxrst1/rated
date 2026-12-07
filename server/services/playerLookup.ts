@@ -150,6 +150,7 @@ export function createPlayerLookup({ supabase, STEAM_API_KEY, getPlayerRating }:
                                 flashDuration: 0,
                             } : null,
                             faceitElo: playerData.games?.cs2?.faceit_elo || 0,
+                            faceitLevel: playerData.games?.cs2?.skill_level || 1,
                             source: 'FACEIT',
                         };
                     } catch {

@@ -6,7 +6,7 @@ import { Tooltip } from '@astryxdesign/core/Tooltip';
 import { Link } from 'react-router-dom';
 import { ArrowRight, ArrowUpRight, Check, ChevronDown, Copy, Gamepad2, Loader2 } from 'lucide-react';
 import { getMapThumbnail } from '../lib/mapImages';
-import { getPremierBadge, getPremierColor } from '../lib/ranks';
+import { getPremierBadge, getPremierColor, getFaceitIcon, getCompRankIcon, getWingmanRankIcon } from '../lib/ranks';
 import { getRelativeTime, sanitizePlayerName } from '../lib/displayHelpers';
 import { historyValue, sortMatchHistory, type HistorySort, canOpenMatch, mapName } from '../lib/matchHistory';
 import type { PlayerMatch } from './MatchCard';
@@ -23,6 +23,9 @@ import {
 type DensePlayerMatch = PlayerMatch & {
   shareCode?: string | null;
   share_code?: string | null;
+  faceitLevel?: number | null;
+  faceitElo?: number | null;
+  competitiveRank?: number | null;
 };
 
 interface ExpandedMatchPlayer {
@@ -296,10 +299,14 @@ export default function DenseMatchTable({
             ready && typeof value === 'number' && Number.isFinite(value) ? value.toFixed(digits) + suffix : '—';
           const time = historyValue(m, 'date');
           const date = typeof time === 'number' ? new Date(time) : null;
+          const modeLower = (m.gameMode || m.game_mode || '').toLowerCase();
           const premier =
-            (m.gameMode || m.game_mode)?.toLowerCase() === 'premier' && Number(m.premierRating) > 100
+            modeLower === 'premier' && Number(m.premierRating) > 100
               ? Number(m.premierRating)
               : null;
+          const faceitLvl = modeLower === 'faceit' ? Number(m.faceitLevel || 0) : 0;
+          const faceitElo = modeLower === 'faceit' ? Number(m.faceitElo || 0) : 0;
+          const faceitIcon = faceitLvl > 0 ? getFaceitIcon(faceitLvl) : undefined;
           const shareCode = m.shareCode || m.share_code || null;
           const isCopied = copiedId === m.id;
           const state = { from, playerSteamId };
@@ -355,6 +362,12 @@ export default function DenseMatchTable({
                       style={{ color: getPremierColor(premier) }}
                     >
                       {premier.toLocaleString('en-US')}
+                    </span>
+                  )}
+                  {!premier && (faceitIcon || faceitElo > 0) && (
+                    <span className="inline-flex items-center gap-1 font-mono text-[11px] font-bold text-[#ff5500] tabular-nums">
+                      {faceitIcon && <img src={faceitIcon} alt={`Level ${faceitLvl}`} className="h-4 w-4" />}
+                      {faceitElo > 0 && <span>{faceitElo}</span>}
                     </span>
                   )}
                   <span
@@ -472,10 +485,20 @@ export default function DenseMatchTable({
             const opening = ready ? historyValue(m, 'openingDifference') : null;
             const time = historyValue(m, 'date');
             const date = typeof time === 'number' ? new Date(time) : null;
+            const modeLower = (m.gameMode || m.game_mode || '').toLowerCase();
             const premier =
-              (m.gameMode || m.game_mode)?.toLowerCase() === 'premier' && Number(m.premierRating) > 100
+              modeLower === 'premier' && Number(m.premierRating) > 100
                 ? Number(m.premierRating)
                 : null;
+            const faceitLvl = modeLower === 'faceit' ? Number(m.faceitLevel || 0) : 0;
+            const faceitElo = modeLower === 'faceit' ? Number(m.faceitElo || 0) : 0;
+            const faceitIcon = faceitLvl > 0 ? getFaceitIcon(faceitLvl) : undefined;
+            const compRank = (modeLower === 'competitive' || modeLower === 'wingman') && Number(m.competitiveRank) > 0
+              ? Number(m.competitiveRank)
+              : 0;
+            const compIcon = compRank > 0
+              ? (modeLower === 'wingman' ? getWingmanRankIcon(compRank) : getCompRankIcon(compRank))
+              : undefined;
             const shareCode = m.shareCode || m.share_code || null;
             const isCopied = copiedId === m.id;
             const isExpanded = expandedId === m.id;
@@ -543,6 +566,17 @@ export default function DenseMatchTable({
                           {premier.toLocaleString('en-US')}
                         </Text>
                       </HStack>
+                    ) : faceitIcon || faceitElo > 0 ? (
+                      <HStack gap={1.5} align="center">
+                        {faceitIcon && <img src={faceitIcon} alt={`FACEIT Level ${faceitLvl}`} className="h-5 w-5 shrink-0" />}
+                        {faceitElo > 0 && (
+                          <Text type="code" hasTabularNumbers className="text-xs font-semibold text-[#ff5500]">
+                            {faceitElo}
+                          </Text>
+                        )}
+                      </HStack>
+                    ) : compIcon ? (
+                      <img src={compIcon} alt={`Rank ${compRank}`} className="h-5 w-auto" />
                     ) : (
                       <Text type="supporting">—</Text>
                     )}
