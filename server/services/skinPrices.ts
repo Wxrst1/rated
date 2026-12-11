@@ -15,8 +15,7 @@ export async function getSkinPrices(): Promise<Map<string, number>> {
 
   inflight = (async () => {
     try {
-      const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 8000);
+      const controller = { signal: AbortSignal.timeout(8000) };
       const res = await fetch(SKINPORT_PRICES_URL, {
         signal: controller.signal,
         headers: {
@@ -24,7 +23,7 @@ export async function getSkinPrices(): Promise<Map<string, number>> {
           'User-Agent': 'Mozilla/5.0 (compatible; RatedGG/1.0)',
         },
       });
-      clearTimeout(timeout);
+
       if (!res.ok) {
         return priceMap ?? new Map<string, number>();
       }

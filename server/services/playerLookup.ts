@@ -11,7 +11,7 @@ export function createPlayerLookup({ supabase, STEAM_API_KEY, getPlayerRating }:
         if (!STEAM_API_KEY)
             return null;
         try {
-            const response = await fetch(`https://api.steampowered.com/ISteamUser/ResolveVanityURL/v0001/?key=${encodeURIComponent(STEAM_API_KEY)}&vanityurl=${encodeURIComponent(vanityName)}`);
+            const response = await fetch(`https://api.steampowered.com/ISteamUser/ResolveVanityURL/v0001/?key=${encodeURIComponent(STEAM_API_KEY)}&vanityurl=${encodeURIComponent(vanityName)}`, { signal: AbortSignal.timeout(5000) });
             const data: any = await response.json();
             return data?.response?.steamid || null;
         }
@@ -26,7 +26,7 @@ export function createPlayerLookup({ supabase, STEAM_API_KEY, getPlayerRating }:
             return [];
         try {
             const url = `https://api.steampowered.com/ICSGOPlayers_730/GetMatchHistory/v1?key=${encodeURIComponent(STEAM_API_KEY)}&steamid=${encodeURIComponent(steamId)}&steamidkey=${encodeURIComponent(authCode)}`;
-            const response = await fetch(url);
+            const response = await fetch(url, { signal: AbortSignal.timeout(5000) });
             if (!response.ok)
                 return [];
             const data: any = await response.json();
@@ -262,13 +262,12 @@ export function createPlayerLookup({ supabase, STEAM_API_KEY, getPlayerRating }:
             let playerSummaries: any = null;
             let bans: any = null;
             try {
-                const steamController = new AbortController();
-                const steamTimeout = setTimeout(() => steamController.abort(), 8000);
+                const steamController = { signal: AbortSignal.timeout(8000) };
                 const [summaryRes, bansRes] = await Promise.all([
                     fetch(`https://api.steampowered.com/ISteamUser/GetPlayerSummaries/v0002/?key=${STEAM_API_KEY}&steamids=${steamId}`, { signal: steamController.signal }),
                     fetch(`https://api.steampowered.com/ISteamUser/GetPlayerBans/v1/?key=${STEAM_API_KEY}&steamids=${steamId}`, { signal: steamController.signal })
                 ]);
-                clearTimeout(steamTimeout);
+
                 const summaryData: any = await summaryRes.json();
                 playerSummaries = summaryData?.response?.players?.[0];
                 if (bansRes.ok) {
@@ -290,7 +289,7 @@ export function createPlayerLookup({ supabase, STEAM_API_KEY, getPlayerRating }:
             // TIER 3: STEAM XML FALLBACK (Super robust, public endpoint)
             if (!playerSummaries?.personaname || !playerSummaries?.avatarfull) {
                 try {
-                    const xmlRes = await fetch(`https://steamcommunity.com/profiles/${steamId}/?xml=1`);
+                    const xmlRes = await fetch(`https://steamcommunity.com/profiles/${steamId}/?xml=1`, { signal: AbortSignal.timeout(5000) });
                     if (xmlRes.ok) {
                         const xmlText = await xmlRes.text();
                         const nameMatch = xmlText.match(/<steamID><!\[CDATA\[(.*?)\]\]><\/steamID>/);
@@ -335,17 +334,21 @@ export function createPlayerLookup({ supabase, STEAM_API_KEY, getPlayerRating }:
             const featuredSkins: Array<{ name: string; iconUrl: string; rarity?: string }> = [];
             const STEAM_ICON_CDN = 'https://community.akamai.steamstatic.com/economy/image/';
 
+            // Start the independent GC lookup alongside optional account enrichment.
+            const liveRanksPromise = Promise.race([
+                getPlayerRating(steamId),
+                new Promise<null>(r => setTimeout(() => r(null), 6000))
+            ]).catch(() => null);
             const [, , , faceit] = await Promise.all([
                 // Playtime & Steam Level
                 (async () => {
                     try {
-                        const gamesController = new AbortController();
-                        const gamesTimeout = setTimeout(() => gamesController.abort(), 5000);
+                        const gamesController = { signal: AbortSignal.timeout(5000) };
                         const [gamesRes, levelRes] = await Promise.all([
                             fetch(`https://api.steampowered.com/IPlayerService/GetOwnedGames/v0001/?key=${STEAM_API_KEY}&steamid=${steamId}&format=json&appids_filter[0]=730`, { signal: gamesController.signal }),
                             fetch(`https://api.steampowered.com/IPlayerService/GetSteamLevel/v1/?key=${STEAM_API_KEY}&steamid=${steamId}`, { signal: gamesController.signal })
                         ]);
-                        clearTimeout(gamesTimeout);
+
                         const gamesData: any = await gamesRes.json();
                         const levelData: any = await levelRes.json();
                         playtime = gamesData?.response?.games?.[0] ? Math.round(gamesData.response.games[0].playtime_forever / 60) : 0;
@@ -356,10 +359,9 @@ export function createPlayerLookup({ supabase, STEAM_API_KEY, getPlayerRating }:
                 // Cumulative Steam CS2 Stats
                 (async () => {
                     try {
-                        const statsController = new AbortController();
-                        const statsTimeout = setTimeout(() => statsController.abort(), 4000);
+                        const statsController = { signal: AbortSignal.timeout(4000) };
                         const statsRes = await fetch(`https://api.steampowered.com/ISteamUserStats/GetUserStatsForGame/v0002/?appid=730&key=${STEAM_API_KEY}&steamid=${steamId}`, { signal: statsController.signal });
-                        clearTimeout(statsTimeout);
+
                         if (statsRes.ok) {
                             const statsData: any = await statsRes.json();
                             statsData?.playerstats?.stats?.forEach((s: any) => {
@@ -372,13 +374,12 @@ export function createPlayerLookup({ supabase, STEAM_API_KEY, getPlayerRating }:
                 // Steam Inventory (Real Market Value, Collectibles/Medals, Featured Skins)
                 (async () => {
                     try {
-                        const invController = new AbortController();
-                        const invTimeout = setTimeout(() => invController.abort(), 5000);
+                        const invController = { signal: AbortSignal.timeout(5000) };
                         const [invRes, prices] = await Promise.all([
                             fetch(`https://steamcommunity.com/inventory/${steamId}/730/2?l=english&count=500`, { signal: invController.signal }),
                             getSkinPrices(),
                         ]);
-                        clearTimeout(invTimeout);
+
                         if (!invRes.ok) return;
                         const invData: any = await invRes.json();
                         if (invData && invData.assets && invData.descriptions) {
@@ -485,10 +486,7 @@ export function createPlayerLookup({ supabase, STEAM_API_KEY, getPlayerRating }:
             let perMapRanks: any[] = [];
             let medals: number[] = [];
             console.log(`[GC-BOT] 🤖 Attempting live rating fetch via SteamBot for ${steamId}...`);
-            const liveRanks = await Promise.race([
-                getPlayerRating(steamId),
-                new Promise<null>(r => setTimeout(() => r(null), 6000))
-            ]).catch(() => null);
+            const liveRanks = await liveRanksPromise;
             if (liveRanks) {
                 medals = liveRanks.medals || [];
                 const r = liveRanks.ratings || {};

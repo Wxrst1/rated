@@ -136,7 +136,7 @@ export function fetchCachedJson<T>(
     cache.delete(url);
   }
 
-  const sharedPromise: Promise<T> = fetch(url, force ? { cache: 'no-store' } : undefined)
+  const sharedPromise: Promise<T> = fetch(url, { ...(force ? { cache: 'no-store' as const } : {}), signal: AbortSignal.timeout(60_000) })
     .then(async (res) => {
       if (!res.ok) {
         throw new ApiFetchError(url, res.status);

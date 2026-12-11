@@ -186,7 +186,7 @@ export default function PlayerProfile() {
       // Refresh the page data after a short delay to let the sync start
       setTimeout(() => {
         invalidateApiCache(playerUrl);
-        fetchCachedJson<any>(playerUrl, { force: true, signal: AbortSignal.timeout(15000) })
+        fetchCachedJson<any>(playerUrl, { force: true, signal: AbortSignal.timeout(45000) })
           .then(data => {
             if (data && data.profile) {
               setProfile(data.profile);
@@ -231,7 +231,7 @@ export default function PlayerProfile() {
     try {
       const data = await fetchCachedJson<any>(playerUrl, {
         force,
-        signal: AbortSignal.timeout(15000),
+        signal: AbortSignal.timeout(45000),
       });
       if (data && data.profile) {
         setProfile(data.profile);
