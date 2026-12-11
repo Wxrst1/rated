@@ -111,8 +111,12 @@ export function assertSafePath(baseDir: string, targetPath: string): string {
     if (typeof targetPath !== 'string' || !targetPath || targetPath.includes('\0')) {
         throw new Error('Invalid file path');
     }
+    if (path.posix.isAbsolute(targetPath) || path.win32.isAbsolute(targetPath)) {
+        throw new Error('Absolute file path blocked');
+    }
     const root = path.resolve(baseDir);
-    const resolved = path.resolve(root, targetPath);
+    // Treat both separator styles as paths on every deployment platform.
+    const resolved = path.resolve(root, targetPath.replace(/\\/g, '/'));
     if (resolved !== root && !resolved.startsWith(root + path.sep)) {
         throw new Error('Path traversal attempt blocked');
     }

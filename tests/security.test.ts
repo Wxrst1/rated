@@ -97,6 +97,8 @@ test('assertSafePath and sanitizeFilename block path traversal, null bytes, and 
     '../../.env',
     '..\\..\\windows\\win.ini',
     '/etc/passwd',
+    'C:\\Windows\\win.ini',
+    '\\\\server\\share\\payload.dem',
     '../temp-demos-evil/payload.dem',
     'match.dem\x00.txt',
     '',
