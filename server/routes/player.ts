@@ -1,6 +1,6 @@
 import { loadProfileEncounters, fetchFaceitBans, findSharedTeammateMatches } from '../profile/encounters';
 import { loadMapSkillData, loadProfileSummary } from '../profile/summary';
-import { loadProfileHistory, mergeProfileHistory, decorateProfileHistory } from '../profile/history';
+import { loadProfileHistory, loadStoredProfileHistory, mergeProfileHistory, decorateProfileHistory } from '../profile/history';
 import { getSkinPrices } from '../services/skinPrices';
 import type { Express } from 'express';
 import type { ServerDependencies } from '../types';
@@ -75,13 +75,35 @@ export function registerPlayerProfile(app: Express, { supabase, getSteamPlayer, 
         }
         const cacheKey = idOrVanity.toLowerCase();
         const bypassCache = req.query?.fresh === '1';
-        if (!bypassCache && cacheKey) {
+        if (!bypassCache && req.query?.view !== 'stored' && cacheKey) {
             const cached = responseCache.get(cacheKey);
             if (cached && cached.expiresAt > Date.now()) {
                 return res.json(await withViewerReviewEligibility(req, cached.payload));
             }
         }
         try {
+            if (req.query?.view === 'stored') {
+                if (!isValidSteamId64(idOrVanity)) return res.status(404).json({ error: 'Stored profile unavailable' });
+                const [identity, history] = await Promise.all([
+                    supabase.from('players').select('name, avatar, level, is_registered').eq('steam_id', idOrVanity).maybeSingle(),
+                    loadStoredProfileHistory(idOrVanity, { supabase }),
+                ]);
+                const player = identity.data;
+                const ghost = player?.name ? null : (await supabase.from('ghost_profiles')
+                    .select('name, avatar').eq('steam_id', idOrVanity).maybeSingle()).data;
+                const saved = player?.name ? player : ghost;
+                if (!saved?.name) return res.status(404).json({ error: 'Stored profile unavailable' });
+
+                const matches = [...history.internalizedMatches].sort((a, b) => (b!.time || 0) - (a!.time || 0));
+                return res.json({
+                    profile: { steamid: idOrVanity, name: saved.name, personaname: saved.name, avatarfull: saved.avatar, player_level: player?.level },
+                    user: {
+                        isRegistered: Boolean(player?.is_registered),
+                        premierRating: matches.find(match => match?.premierRating)?.premierRating ?? null,
+                    },
+                    matches,
+                });
+            }
             const steamData = await getSteamPlayer(idOrVanity);
             if (!steamData)
                 return res.status(404).json({ error: "Steam ID not found" });

@@ -23,8 +23,6 @@ export async function loadProfileHistory({ steamData, player, steamId }: {
     if (player?.auth_code) {
         officialMatches = await fetchSteamMatches(steamId, player.auth_code);
     }
-    // Auto-sync matches if bot is ready and it's been a while (or first visit)
-    // Resolve real match steam ID
     let matchSteamId = steamId;
     // Check if we have data for this SteamID in our stats
     const { count: statsCount } = await supabase
@@ -44,6 +42,11 @@ export async function loadProfileHistory({ steamData, player, steamId }: {
             console.log(`[Profile] Resolved ${steamId} via Ghost Profile`);
         }
     }
+    const stored = await loadStoredProfileHistory(matchSteamId, { supabase });
+    return { ...stored, officialMatches, faceitMatches };
+}
+
+export async function loadStoredProfileHistory(matchSteamId: string, { supabase }: Pick<ServerDependencies, 'supabase'>) {
     console.log(`[Profile] Fetching matches for matchSteamId: ${matchSteamId}`);
     // Fetch stats first
     const { data: dbStatsRows, error: dbMatchError } = await supabase
@@ -150,7 +153,7 @@ export async function loadProfileHistory({ steamData, player, steamId }: {
             source: 'INTERNAL'
         };
     }).filter(Boolean);
-    return { matchSteamId, dbStatsRows, matchIds, matchesMap, internalizedMatches, officialMatches, faceitMatches };
+    return { matchSteamId, dbStatsRows, matchIds, matchesMap, internalizedMatches };
 }
 export async function mergeProfileHistory({ internalizedMatches, officialMatches, faceitMatches = [], matchSteamId }: Pick<Awaited<ReturnType<typeof loadProfileHistory>>, 'internalizedMatches' | 'officialMatches' | 'faceitMatches' | 'matchSteamId'>, { supabase }: Pick<ServerDependencies, 'supabase'>) {
     // --- Deduplicate and sort all sources --- 
@@ -227,7 +230,7 @@ export async function mergeProfileHistory({ internalizedMatches, officialMatches
     });
     return dedupeMap;
 }
-export function decorateProfileHistory(dedupeMap: Map<any, any>, steamData: SteamPlayer) {
+export function decorateProfileHistory(dedupeMap: Map<any, any>, steamData: Pick<SteamPlayer, 'perMapRanks'>) {
     const allMatches = Array.from(dedupeMap.values())
         .map(m => {
         const isPremier = String(m.gameMode || '').toLowerCase() === 'premier';

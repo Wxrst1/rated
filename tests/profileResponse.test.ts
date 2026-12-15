@@ -20,7 +20,7 @@ test('public profile preserves the complete response across history and calculat
     score_team1: index === 0 ? 8 : 13, score_team2: index === 0 ? 13 : 10,
     round_history: {},
   }));
-  const player = { steam_id: owner, auth_code: 'private-fixture-code', level: 5 };
+  const player = { steam_id: owner, name: 'Saved fixture player', auth_code: 'private-fixture-code', level: 5 };
   const queries: string[] = [];
   const supabase = {
     rpc: async () => ({ data: [{ avg_kd: 2, avg_rating: 1.2, avg_adr: 90, avg_kast: 75, total_matches: 2 }] }),
@@ -50,16 +50,24 @@ test('public profile preserves the complete response across history and calculat
     },
   };
   let handler: Function;
+  let steamLookups = 0;
   registerPlayerProfile({ get: (_path: string, callback: Function) => { handler = callback; } } as any, {
-    supabase, getSteamPlayer: async () => ({ steamId: owner, name: 'Fixture player', avatar: 'avatar.png',
+    supabase, getSteamPlayer: async () => { steamLookups++; return { steamId: owner, name: 'Fixture player', avatar: 'avatar.png',
       steamLevel: 5, banCheckAvailable: true, isBanned: false, perMapRanks: [], premierRating: 12000,
-      computedStats: { hs: 40, kd: 2, accuracy: 20, adr: '90.0', hltv: '1.2' } }),
+      computedStats: { hs: 40, kd: 2, accuracy: 20, adr: '90.0', hltv: '1.2' } }; },
     fetchSteamMatches: async () => [],
     resolveSteamProfiles: async () => new Map([[other, { name: 'Fixture teammate', avatar: 'other.png', registered: true }]]),
   } as any);
   let status = 200;
   let body: any;
   const res: any = { status(code: number) { status = code; return res; }, json(value: any) { body = JSON.parse(JSON.stringify(value)); } };
+  await handler!({ params: { idOrVanity: owner }, query: { view: 'stored' } }, res);
+  assert.equal(status, 200);
+  assert.equal(body.profile.personaname, 'Saved fixture player');
+  assert.equal(body.matches.length, 2);
+  assert.equal(steamLookups, 0);
+  assert.equal(JSON.stringify(body).includes('private-fixture-code'), false);
+  queries.length = 0;
   await handler!({ params: { idOrVanity: owner } }, res);
   assert.equal(status, 200);
   assert.equal(body.matches.length, 3);

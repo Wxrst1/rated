@@ -24,7 +24,7 @@ import { Action, Field } from '../components/ui';
 import SectionTabs from '../components/SectionTabs';
 import { getMapThumbnail as getMapImage } from '../lib/mapImages';
 import { LoadError, PageSkeleton } from '../components/LoadingStates';
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useParams, Link, useSearchParams } from 'react-router-dom';
 import { 
   Activity, Shield, MapPin, Heart, Award, Map as MapIcon,
@@ -68,6 +68,10 @@ export default function PlayerProfile() {
     trust?: { score: number | null; total: number; positive: number };
   }>();
   const [reviewModal, setReviewModal] = useState<'POSITIVE' | 'NEGATIVE' | null>(null);
+  const [storedStatus, setStoredStatus] = useState<'loading' | 'unavailable' | null>(null);
+  const completedProfile = useRef<string | null>(null);
+  const activeProfile = useRef(steamId);
+  activeProfile.current = steamId;
   const [loading, setLoading] = useState(!initialCache?.profile);
   const [section, setSection] = useSearchParams();
   const requestedTab = section.get('tab')?.toUpperCase();
@@ -218,22 +222,44 @@ export default function PlayerProfile() {
     const playerUrl = `/api/player/${encodeURIComponent(steamId)}`;
     const cached = !force ? getCachedJson<any>(playerUrl) : undefined;
     if (cached && cached.profile) {
+      completedProfile.current = steamId;
+      setStoredStatus(null);
       setProfile(cached.profile);
       setUser(cached.user);
       setMatches(cached.matches || []);
       setEncounters(cached.encounters || []);
       setSocial(cached.social || {});
-      if (!silent) setLoading(false);
+      if (!silent && activeProfile.current === steamId) setLoading(false);
       return;
     }
     if (!silent) setLoading(true);
+    let fullFailed = false;
+    let storedShown = false;
+    let storedRequest: Promise<void> | undefined;
+    if (!silent && completedProfile.current !== steamId && /^\d{17}$/.test(steamId)) {
+      storedRequest = fetchCachedJson<any>(`${playerUrl}?view=stored`, { signal: AbortSignal.timeout(45000) })
+        .then(saved => {
+          if (!saved?.profile || activeProfile.current !== steamId || completedProfile.current === steamId) return;
+          storedShown = true;
+          setStoredStatus(fullFailed ? 'unavailable' : 'loading');
+          setProfile(saved.profile);
+          setUser(saved.user);
+          setMatches(saved.matches || []);
+          setEncounters([]);
+          setSocial({});
+          setLoading(false);
+        })
+        .catch(() => {});
+    }
     
     try {
       const data = await fetchCachedJson<any>(playerUrl, {
         force,
         signal: AbortSignal.timeout(45000),
       });
-      if (data && data.profile) {
+      if (data?.profile && activeProfile.current === steamId) {
+        completedProfile.current = steamId;
+        setStoredStatus(null);
         setProfile(data.profile);
         setUser(data.user);
         setMatches(data.matches || []);
@@ -241,9 +267,12 @@ export default function PlayerProfile() {
         setSocial(data.social || {});
       }
     } catch (err) {
+      fullFailed = true;
+      await storedRequest;
+      if (activeProfile.current === steamId && storedShown) setStoredStatus('unavailable');
       console.error("[Profile] Fetch failed:", err);
     } finally {
-      if (!silent) setLoading(false);
+      if (!silent && activeProfile.current === steamId) setLoading(false);
     }
   };
 
@@ -252,6 +281,9 @@ export default function PlayerProfile() {
       setLoading(false);
       return;
     }
+    completedProfile.current = null;
+    setStoredStatus(null);
+    setProfile(null);
     setEncounterPage(1);
     setEncounterSearch('');
     void fetchData();
@@ -687,6 +719,9 @@ export default function PlayerProfile() {
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2.5">
                     <h1 className="break-words font-sans text-2xl font-bold tracking-tight normal-case text-white sm:text-3xl">{profile.personaname}</h1>
+                    {storedStatus && <p role="status" className="text-sm text-slate-300">
+                      {storedStatus === 'loading' ? 'Showing saved data. Loading more details…' : 'Showing saved data. Live details are unavailable.'}
+                    </p>}
                     {isRegistered && <MemberBadge memberSince={user?.createdAt || user?.created_at} />}
                   </div>
                   <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-[var(--rg-text-2)]">
