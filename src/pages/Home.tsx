@@ -316,7 +316,7 @@ export default function Home() {
                       value={query}
                       onChange={setQuery}
                       startIcon={<Search size={18} />}
-                      placeholder="Paste a Steam URL, custom ID, or SteamID64"
+                      placeholder="Steam URL or ID"
                     />
                     <Action
                       type="submit"

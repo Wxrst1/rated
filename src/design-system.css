@@ -621,6 +621,11 @@
 .rg-cinema-discover:focus-visible { outline: 2px solid var(--rg-accent); outline-offset: 6px; }
 @media (prefers-reduced-motion:no-preference) { .rg-cinema-art > img { animation: rg-cinema-drift 24s ease-in-out infinite alternate; } }
 @keyframes rg-cinema-drift { to { transform: scale(1.035); } }
+@media (max-width: 480px) {
+ .rated-site .home-cinematic .home-search { flex-direction: column; }
+ .rated-site .home-cinematic .home-search .ui-field,
+ .rated-site .home-cinematic .home-search .ui-action { width: 100%; }
+}
 @media (max-width:640px) {
  .rated-site .home-cinematic { min-height: calc(100svh - 61px); }
  .rg-cinema-content { padding: 3.5rem 1.25rem 3.5rem; }
