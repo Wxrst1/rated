@@ -47,11 +47,6 @@ type LeaderboardEntry = {
   hs?: number;
 };
 
-type PlatformStats = {
-  playerCount: number;
-  matchCount: number;
-  activeSyncs: number;
-};
 
 function PremierCrest({ rating }: { rating: number }) {
   const badge = getPremierBadge(rating);
@@ -85,7 +80,6 @@ const EASE_OUT: [number, number, number, number] = [0.23, 1, 0.32, 1];
 export default function Home() {
   const [query, setQuery] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
-  const [stats, setStats] = useState<PlatformStats | null>(null);
   const [leaderboardFailed, setLeaderboardFailed] = useState(false);
   const [feed, setFeed] = useState<FeedMatch[] | null>(null);
   const [topPlayers, setTopPlayers] = useState<LeaderboardEntry[]>([]);
@@ -126,13 +120,6 @@ export default function Home() {
     let timer: ReturnType<typeof setTimeout>;
     async function refresh() {
       await Promise.all([
-        read('/api/stats')
-          .then((data) => {
-            if ([data.playerCount, data.matchCount, data.activeSyncs].every(Number.isFinite)) {
-              setStats(data);
-            }
-          })
-          .catch(() => {}),
         read('/api/matches/feed')
           .then((data) => {
             if (!Array.isArray(data)) throw new Error('Invalid match feed');
@@ -275,48 +262,30 @@ export default function Home() {
 
   return (
     <div className="relative overflow-hidden">
-      {/* ── SPLIT FLAGSHIP HERO ── */}
-      <section className="relative overflow-hidden border-b border-white/10 bg-[var(--rg-n-950)]">
+      <section className="home-cinematic relative isolate border-b border-[var(--rg-border)] bg-[var(--rg-n-950)]" aria-labelledby="home-title">
         <HeroBackdrop />
-        <div className="rg-hero-grid" aria-hidden="true" />
-        <div className="rg-hero-glow" aria-hidden="true" />
-
-        <div className="relative mx-auto max-w-[1360px] px-5 pt-10 pb-12 sm:px-8 sm:pt-14 sm:pb-16 lg:pt-16 lg:pb-18">
-          <div className="grid items-center gap-8 lg:grid-cols-12 lg:gap-10">
-            {/* LEFT (7 cols): Headline, Subtitle, Search, Live Pills & Metrics */}
-            <div className="text-left lg:col-span-7">
-              <motion.div
-                initial={enterInitial}
-                animate={enterAnimate}
-                transition={{ duration: 0.22, ease: EASE_OUT }}
-                className="inline-flex items-center gap-2 rounded-full border border-accent/35 bg-accent/10 px-3 py-1 font-mono text-[11px] font-semibold uppercase tracking-widest text-accent"
-              >
-                <img
-                  src="/logo/symbol.svg?v=b-slant"
-                  alt=""
-                  className="size-3.5 rounded-[2px]"
-                  aria-hidden="true"
-                />
-                <span>Counter-Strike 2 · Demo-verified analytics</span>
-              </motion.div>
-
+        <div className="rg-cinema-content">
+          <div className="rg-cinema-brand">
+            <img src="/logo/logo-dark.svg?v=b-slant" alt="Rated.gg" width={236} height={64} />
+          </div>
               <motion.h1
                 initial={enterInitial}
                 animate={enterAnimate}
                 transition={{ duration: 0.24, delay: 0.04, ease: EASE_OUT }}
-                className="mt-4 max-w-2xl font-display text-4xl font-bold leading-[1.03] tracking-tight text-white normal-case sm:text-5xl lg:text-[3.75rem]"
+                id="home-title"
+                className="rg-cinema-title text-[var(--rg-text)] normal-case"
               >
-                Every CS2 round,{' '}
-                <span className="text-accent">decoded.</span>
+                See what decided{' '}
+                <span className="text-accent">your CS2 match.</span>
               </motion.h1>
 
               <motion.p
                 initial={enterInitial}
                 animate={enterAnimate}
                 transition={{ duration: 0.24, delay: 0.08, ease: EASE_OUT }}
-                className="mt-4 max-w-xl text-sm leading-relaxed text-[var(--rg-text-2)] sm:text-base"
+                className="mx-auto mt-5 max-w-xl text-base leading-relaxed text-[var(--rg-text-2)]"
               >
-                Paste any Steam profile for audited ADR, KAST, aim timing, map distributions, and round-by-round breakdowns — clear for beginners and deep enough for CS2 veterans.
+                Find a Steam profile to explore match history, aim stats and round-by-round breakdowns.
               </motion.p>
 
               <motion.form
@@ -333,10 +302,10 @@ export default function Home() {
                 initial={enterInitial}
                 animate={enterAnimate}
                 transition={{ duration: 0.24, delay: 0.12, ease: EASE_OUT }}
-                className="relative z-30 mt-6 max-w-xl"
+                className="relative z-30 mx-auto mt-8 max-w-2xl"
               >
                 <div className="relative z-40">
-                  <div className="home-search">
+                  <div className="home-search backdrop-blur-md">
                     <Field
                       id="home-player"
                       type="search"
@@ -368,7 +337,7 @@ export default function Home() {
                   />
                 </div>
 
-                <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-[var(--rg-text-2)]">
+                <div className="mt-3 flex flex-wrap items-center justify-center gap-2 text-xs text-[var(--rg-text-2)]">
                   {sampleProfiles.length > 0 ? (
                     <>
                       <span className="font-mono text-[11px] uppercase tracking-wider text-muted">
@@ -398,7 +367,7 @@ export default function Home() {
                 </div>
 
                 {/* Quick Action Chips */}
-                <div className="mt-4 flex flex-wrap items-center gap-2">
+                <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
                   <Link
                     to="/compare"
                     className="rated-interactive rg-ticker-chip inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 font-mono text-[11px] font-semibold uppercase tracking-wider text-white hover:text-accent"
@@ -416,46 +385,17 @@ export default function Home() {
                 </div>
               </motion.form>
 
-              {/* Compact Live Platform Metrics */}
-              <motion.div
-                initial={enterInitial}
-                animate={enterAnimate}
-                transition={{ duration: 0.24, delay: 0.16, ease: EASE_OUT }}
-                className="mt-7 grid max-w-xl grid-cols-3 divide-x divide-white/10 rounded-xl border border-white/10 bg-[var(--rg-surface)]/80 py-3 backdrop-blur-md"
-              >
-                <div className="px-3.5 sm:px-4">
-                  <p className="font-mono text-[11px] uppercase tracking-wider text-muted">Players</p>
-                  <p className="mt-0.5 font-display text-lg font-bold tabular-nums text-white sm:text-xl">
-                    {stats ? stats.playerCount.toLocaleString() : '—'}
-                  </p>
-                </div>
-                <div className="px-3.5 sm:px-4">
-                  <p className="font-mono text-[11px] uppercase tracking-wider text-muted">
-                    Audited matches
-                  </p>
-                  <p className="mt-0.5 font-display text-lg font-bold tabular-nums text-white sm:text-xl">
-                    {stats ? stats.matchCount.toLocaleString() : '—'}
-                  </p>
-                </div>
-                <div className="px-3.5 sm:px-4">
-                  <p className="font-mono text-[11px] uppercase tracking-wider text-muted">
-                    Sync status
-                  </p>
-                  <p className="mt-0.5 inline-flex items-center gap-1.5 font-display text-lg font-bold tabular-nums text-success sm:text-xl">
-                    <span className="rated-live-dot" aria-hidden="true" />
-                    <span>{stats && stats.activeSyncs > 0 ? `${stats.activeSyncs} active` : 'Live'}</span>
-                  </p>
-                </div>
-              </motion.div>
-            </div>
+        </div>
+      </section>
 
-            {/* RIGHT (5 cols): Live Interactive CS2 Analytics Preview Card */}
+      <section aria-label="Match preview" className="mx-auto max-w-[1360px] px-5 pt-8 sm:px-8 sm:pt-12">
+        <div>
+          <div className="mx-auto max-w-4xl">
             <motion.aside
               aria-label="Live CS2 telemetry preview"
               initial={enterInitial}
               animate={enterAnimate}
               transition={{ duration: 0.26, delay: 0.1, ease: EASE_OUT }}
-              className="lg:col-span-5"
             >
               <div
                 {...spotlight}
