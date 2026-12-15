@@ -12,6 +12,7 @@
   "use passport.initialize",
   "use passport.session",
   "use express.json",
+  "use handler:3",
   "get /api/auth/steam handler:3",
   "get /api/auth/steam/return handler:3",
   "get /api/auth/me handler:2",

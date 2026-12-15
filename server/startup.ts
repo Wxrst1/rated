@@ -123,7 +123,7 @@ export function createServerStartup(app: Express, { production, PORT, supabase, 
             app.use(vite.middlewares);
         }
         else {
-            app.use(express.static('dist', { index: false }));
+            app.use(express.static('dist', { index: false, dotfiles: 'deny' }));
             let cachedIndexHtml: string | null = null;
             const appUrl = process.env.APP_URL || `http://localhost:${PORT}`;
             app.get('*', (req, res) => {
@@ -132,7 +132,7 @@ export function createServerStartup(app: Express, { production, PORT, supabase, 
                         cachedIndexHtml = fs.readFileSync(path.resolve('dist/index.html'), 'utf8');
                     }
                     let html = injectOpenGraphMeta(cachedIndexHtml, req.path, req.query as Record<string, any>, appUrl);
-                    html = injectAnalyticsTags(html, {
+                    if (process.env.ENABLE_EXTERNAL_ANALYTICS === 'true') html = injectAnalyticsTags(html, {
                         gaMeasurementId: process.env.GA_MEASUREMENT_ID,
                         cfAnalyticsToken: process.env.CF_ANALYTICS_TOKEN,
                     });

@@ -1,7 +1,7 @@
 import 'dotenv/config';
 import { registerAnalysisStatus } from './server/routes/analysisStatus';
 import { createServerStartup } from './server/startup';
-import { configureSecurity, configureRequestLogging } from './server/middleware';
+import { configureSecurity, configureRequestLogging, configureIdempotency } from './server/middleware';
 import { configureSession } from './server/session';
 import { registerPlayerProfile, registerPlayerRefresh, registerPlayerInventory } from './server/routes/player';
 import { registerInternalRoutes } from './server/routes/internal';
@@ -127,6 +127,8 @@ if (!STEAM_API_KEY) {
 }
 
 configureSession(app, { redis, production, passport, STEAM_API_KEY, APP_URL, onUserRegister });
+
+configureIdempotency(app);
 
 // Consolidated Auth Routes
 registerSteamLogin(app, { passport, STEAM_API_KEY });

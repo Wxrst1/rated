@@ -17,9 +17,12 @@ const SAFE_FILENAME_RE = /^[A-Za-z0-9._-]{1,128}$/;
 export const PERMISSIONS_POLICY = 'camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()';
 
 export function buildContentSecurityPolicy(production: boolean): string {
+    const analyticsOrigins = process.env.ENABLE_EXTERNAL_ANALYTICS === 'true'
+        ? ' https://www.googletagmanager.com https://static.cloudflareinsights.com'
+        : '';
     const scriptSrc = production
-        ? "script-src 'self' https://www.googletagmanager.com https://static.cloudflareinsights.com"
-        : "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://www.googletagmanager.com https://static.cloudflareinsights.com";
+        ? `script-src 'self'${analyticsOrigins}`
+        : `script-src 'self' 'unsafe-inline' 'unsafe-eval'${analyticsOrigins}`;
     const connectSrc = production
         ? "connect-src 'self' https:"
         : "connect-src 'self' ws: wss: http: https:";
@@ -189,12 +192,29 @@ export function configureSecurity(app: Express, { production, publicOrigin }: Pi
         });
         if (production) {
             res.set('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+            let pathname: string;
+            try {
+                pathname = decodeURIComponent(req.path);
+            } catch {
+                return res.sendStatus(400);
+            }
+            if (/\.map$/i.test(pathname) || pathname.split(/[\\/]/).some(part => part.startsWith('.'))) {
+                return res.sendStatus(404);
+            }
         }
+        next();
+    });
+    app.use('/api', apiGuard(publicOrigin.origin));
+}
+export function configureIdempotency(app: Express) {
+    // Run after Passport so anonymous requests cannot replay authenticated responses.
+    app.use((req, res, next) => {
         // #19 Idempotency-Key deduplication for mutating API requests
         if ((req.method === 'POST' || req.method === 'PUT' || req.method === 'PATCH') && req.path.startsWith('/api/')) {
+            const session = req as typeof req & { isAuthenticated?: () => boolean; sessionID?: string };
             const rawKey = req.get('Idempotency-Key')?.trim();
-            if (rawKey && rawKey.length <= 128 && !/[\x00-\x1f\x7f]/.test(rawKey)) {
-                const clientScope = req.ip || 'unknown';
+            if (session.isAuthenticated?.() && session.sessionID && rawKey && rawKey.length <= 128 && !/[\x00-\x1f\x7f]/.test(rawKey)) {
+                const clientScope = session.sessionID;
                 const compositeKey = `${clientScope}:${req.method}:${req.path}:${rawKey}`;
                 const hit = idempotencyStore.get(compositeKey);
                 if (hit && hit.expiresAt > Date.now()) {
@@ -221,8 +241,8 @@ export function configureSecurity(app: Express, { production, publicOrigin }: Pi
         }
         next();
     });
-    app.use('/api', apiGuard(publicOrigin.origin));
 }
+
 export function configureRequestLogging(app: Express) {
     app.use((req, res, next) => {
         const start = Date.now();
