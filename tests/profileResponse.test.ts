@@ -66,6 +66,8 @@ test('public profile preserves the complete response across history and calculat
   assert.equal(body.profile.personaname, 'Saved fixture player');
   assert.equal(body.matches.length, 2);
   assert.equal(steamLookups, 0);
+  assert.ok(queries.some(query => query.startsWith('matches:')));
+  assert.ok(queries.every(query => !query.includes('round_history')));
   assert.equal(JSON.stringify(body).includes('private-fixture-code'), false);
   queries.length = 0;
   await handler!({ params: { idOrVanity: owner } }, res);

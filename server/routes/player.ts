@@ -86,7 +86,7 @@ export function registerPlayerProfile(app: Express, { supabase, getSteamPlayer, 
                 if (!isValidSteamId64(idOrVanity)) return res.status(404).json({ error: 'Stored profile unavailable' });
                 const [identity, history] = await Promise.all([
                     supabase.from('players').select('name, avatar, level, is_registered').eq('steam_id', idOrVanity).maybeSingle(),
-                    loadStoredProfileHistory(idOrVanity, { supabase }),
+                    loadStoredProfileHistory(idOrVanity, { supabase }, false),
                 ]);
                 const player = identity.data;
                 const ghost = player?.name ? null : (await supabase.from('ghost_profiles')

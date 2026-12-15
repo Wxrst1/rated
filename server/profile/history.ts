@@ -46,7 +46,11 @@ export async function loadProfileHistory({ steamData, player, steamId }: {
     return { ...stored, officialMatches, faceitMatches };
 }
 
-export async function loadStoredProfileHistory(matchSteamId: string, { supabase }: Pick<ServerDependencies, 'supabase'>) {
+export async function loadStoredProfileHistory(
+    matchSteamId: string,
+    { supabase }: Pick<ServerDependencies, 'supabase'>,
+    includeTelemetry = true,
+) {
     console.log(`[Profile] Fetching matches for matchSteamId: ${matchSteamId}`);
     // Fetch stats first
     const { data: dbStatsRows, error: dbMatchError } = await supabase
@@ -64,12 +68,15 @@ export async function loadStoredProfileHistory(matchSteamId: string, { supabase 
     console.log(`[Profile] ${dbStatsRows?.length || 0} internal records retrieved.`);
     // Fetch matches for these stats separately to avoid join errors
     const matchIds = dbStatsRows?.map(s => s.match_id).filter(Boolean) || [];
-    const { data: dbMatchesData } = await supabase
-        .from('matches')
-        .select('id, map, played_at, score_team1, score_team2, match_id, share_code, game_mode, tick_rate, server_region, match_duration, round_history')
-        .in('id', matchIds);
+    const matchColumns = 'id, map, played_at, score_team1, score_team2, match_id, share_code, game_mode, tick_rate, server_region, match_duration';
+    // The full replay telemetry is only needed after the saved results have rendered.
+    const { data: dbMatchesData } = matchIds.length
+        ? await supabase.from('matches')
+            .select(includeTelemetry ? `${matchColumns}, round_history` : matchColumns)
+            .in('id', matchIds)
+        : { data: [] };
     console.log(`[Profile] Found ${dbMatchesData?.length || 0} matching match summaries`);
-    const matchesMap = new Map(dbMatchesData?.map(m => [m.id, m]) || []);
+    const matchesMap = new Map<string, any>(dbMatchesData?.map(m => [m.id, m] as const) || []);
     const internalizedMatches = (dbStatsRows || []).map((dbm: any) => {
         const m = matchesMap.get(dbm.match_id);
         if (!m)
