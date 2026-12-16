@@ -1,5 +1,3 @@
-import PlatformShowcase from '../components/PlatformShowcase';
-import ProductPreview from '../components/ProductPreview';
 import HeroBackdrop from '../components/HeroBackdrop';
 import SearchPreviewDropdown from '../components/SearchPreviewDropdown';
 import { useEffect, useState, type FormEvent } from 'react';
@@ -8,21 +6,18 @@ import {
   Activity,
   ArrowRight,
   ArrowUpRight,
-  CheckCircle2,
-  Info,
   Search,
   ShieldCheck,
   Trophy,
 } from 'lucide-react';
 import { motion, useReducedMotion } from 'framer-motion';
-import MatchCard, { mapName, MapFallbackTile } from '../components/MatchCard';
+import MatchCard, { mapName } from '../components/MatchCard';
 import { MatchRowsSkeleton } from '../components/LoadingStates';
 import { playerPath } from '../lib/playerPath';
 import { getMapThumbnail as getMapImage } from '../lib/mapImages';
 import { getPremierBadge, getPremierColor } from '../lib/ranks';
 import { AvatarWithBadge, MemberBadge } from '../components/Tactical';
 import { Action, ActionLink, Field } from '../components/ui';
-import { fetchCachedJson } from '../lib/apiCache';
 import { useCardSpotlight } from '../lib/useCardSpotlight';
 
 type FeedMatch = {
@@ -70,11 +65,6 @@ function PremierCrest({ rating }: { rating: number }) {
   );
 }
 
-function clampBar(value: number | undefined, max: number): number {
-  if (value == null || !Number.isFinite(Number(value)) || max <= 0) return 0;
-  return Math.max(6, Math.min(100, Math.round((Number(value) / max) * 100)));
-}
-
 const EASE_OUT: [number, number, number, number] = [0.23, 1, 0.32, 1];
 
 export default function Home() {
@@ -83,24 +73,6 @@ export default function Home() {
   const [leaderboardFailed, setLeaderboardFailed] = useState(false);
   const [feed, setFeed] = useState<FeedMatch[] | null>(null);
   const [topPlayers, setTopPlayers] = useState<LeaderboardEntry[]>([]);
-  const [activePreviewIdx, setActivePreviewIdx] = useState(0);
-  const [featuredDetails, setFeaturedDetails] = useState<
-    Record<
-      string,
-      {
-        kd?: number;
-        adr?: number;
-        hs?: number;
-        latestMatch?: {
-          id: string;
-          map: string | null;
-          gameMode: string | null;
-          score: string | null;
-          result?: string;
-        } | null;
-      }
-    >
-  >({});
   const [failed, setFailed] = useState(false);
   const [retry, setRetry] = useState(0);
   const navigate = useNavigate();
@@ -176,82 +148,14 @@ export default function Home() {
     feed?.[0];
 
   const sampleProfiles = topPlayers.slice(0, 3);
-  const safePreviewIdx =
-    sampleProfiles.length > 0 ? Math.min(activePreviewIdx, sampleProfiles.length - 1) : 0;
-  const featuredPlayer = sampleProfiles[safePreviewIdx] ?? null;
-  const featuredDetail = featuredPlayer ? featuredDetails[featuredPlayer.steamId] : undefined;
-  const featuredKd = featuredDetail?.kd ?? featuredPlayer?.kd;
-  const featuredAdr = featuredDetail?.adr ?? featuredPlayer?.adr;
-  const featuredHs = featuredDetail?.hs ?? featuredPlayer?.hs;
-  const featuredMatch = featuredDetail?.latestMatch ?? null;
-  const featuredMatchImg = featuredMatch?.map ? getMapImage(featuredMatch.map) : null;
-  const showcaseAudited = isConsistent(showcase);
-
-  useEffect(() => {
-    const sid = featuredPlayer?.steamId;
-    if (!sid || featuredDetails[sid]) return;
-    const controller = new AbortController();
-    fetchCachedJson<any>(`/api/player/${encodeURIComponent(sid)}`, {
-      signal: controller.signal,
-      ttlMs: 120_000,
-    })
-      .then((data) => {
-        if (controller.signal.aborted || !data) return;
-        const playerMatches: any[] = Array.isArray(data.matches) ? data.matches : [];
-        const validMatches = playerMatches.filter((m) => m && m.status !== 'SYNCING');
-        const totalKills = validMatches.reduce((acc, m) => acc + (Number(m.kills) || 0), 0);
-        const totalDeaths = validMatches.reduce((acc, m) => acc + (Number(m.deaths) || 0), 0);
-        const kd =
-          validMatches.length > 0
-            ? totalDeaths > 0
-              ? totalKills / totalDeaths
-              : totalKills
-            : undefined;
-        const adrVals = validMatches
-          .map((m) => Number(m.adr))
-          .filter((v) => Number.isFinite(v) && v > 0);
-        const adr =
-          adrVals.length > 0
-            ? adrVals.reduce((a, b) => a + b, 0) / adrVals.length
-            : undefined;
-        const hsVals = validMatches
-          .map((m) => Number(m.hsPercent ?? m.hs_percent))
-          .filter((v) => Number.isFinite(v) && v >= 0);
-        const hs =
-          hsVals.length > 0
-            ? hsVals.reduce((a, b) => a + b, 0) / hsVals.length
-            : undefined;
-        const latest = validMatches[0];
-        const latestId = latest?.id || latest?.matchId || latest?.match_id;
-        const latestScore =
-          typeof latest?.score === 'string' && latest.score.trim()
-            ? latest.score.trim()
-            : latest?.scoreTeam1 != null && latest?.scoreTeam2 != null
-              ? `${latest.scoreTeam1}–${latest.scoreTeam2}`
-              : latest?.score_team1 != null && latest?.score_team2 != null
-                ? `${latest.score_team1}–${latest.score_team2}`
-                : null;
-        setFeaturedDetails((prev) => ({
-          ...prev,
-          [sid]: {
-            kd,
-            adr,
-            hs,
-            latestMatch: latestId
-              ? {
-                  id: String(latestId),
-                  map: latest.map ?? null,
-                  gameMode: latest.gameMode || latest.game_mode || 'Premier',
-                  score: latestScore,
-                  result: latest.result,
-                }
-              : null,
-          },
-        }));
-      })
-      .catch(() => {});
-    return () => controller.abort();
-  }, [featuredPlayer?.steamId, featuredDetails]);
+  const matchPath = showcase ? `/match/${encodeURIComponent(showcase.id)}` : '/#recent-matches';
+  const featuredScore = showcase?.score_team1 != null && showcase.score_team2 != null
+    ? `${showcase.score_team1}–${showcase.score_team2}`
+    : null;
+  const featuredRounds = featuredScore && showcase
+    ? (showcase.score_team1 ?? 0) + (showcase.score_team2 ?? 0)
+    : null;
+  const featuredImage = showcase ? getMapImage(showcase.map) : null;
 
   const enterInitial = shouldReduceMotion
     ? { opacity: 0 }
@@ -366,300 +270,52 @@ export default function Home() {
                   )}
                 </div>
 
-                {/* Quick Action Chips */}
-                <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
-                  <Link
-                    to="/compare"
-                    className="rated-interactive rg-ticker-chip inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 font-mono text-[11px] font-semibold uppercase tracking-wider text-white hover:text-accent"
-                  >
-                    <span>1v1 Player Compare</span>
-                    <ArrowUpRight size={13} aria-hidden="true" />
-                  </Link>
-                  <Link
-                    to="/leaderboard"
-                    className="rated-interactive rg-ticker-chip inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 font-mono text-[11px] font-semibold uppercase tracking-wider text-white hover:text-accent"
-                  >
-                    <Trophy size={12} aria-hidden="true" className="text-accent" />
-                    <span>Premier Leaderboard</span>
-                  </Link>
-                </div>
               </motion.form>
 
-        </div>
-      </section>
-
-      <section aria-label="Match preview" className="mx-auto max-w-[1360px] px-5 pt-8 sm:px-8 sm:pt-12">
-        <div>
-          <div className="mx-auto max-w-4xl">
-            <motion.aside
-              aria-label="Live CS2 telemetry preview"
-              initial={enterInitial}
-              animate={enterAnimate}
-              transition={{ duration: 0.26, delay: 0.1, ease: EASE_OUT }}
-            >
-              <div
-                {...spotlight}
-                className="rated-glow-card overflow-hidden rounded-2xl border border-[var(--rg-border-strong)] bg-[var(--rg-surface)]/92 shadow-2xl backdrop-blur-xl"
-              >
-                {/* Card Top Bar */}
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 bg-[var(--rg-n-900)]/85 px-4 py-2.5">
-                  <div className="flex items-center gap-2 font-mono text-[11px] font-semibold uppercase tracking-wider text-[var(--rg-text)]">
-                    <span className="rated-live-dot text-success" aria-hidden="true" />
-                    <span>Live CS2 telemetry</span>
-                  </div>
-
-                  {showcase ? (
-                    showcaseAudited ? (
-                      <span className="inline-flex items-center gap-1 rounded-full border border-success/35 bg-success/10 px-2 py-0.5 font-mono text-[11px] font-semibold text-success">
-                        <CheckCircle2 size={12} aria-hidden="true" />
-                        <span>Verified demo</span>
-                      </span>
-                    ) : (
-                      <span className="inline-flex items-center gap-1 rounded-full border border-dashed border-[var(--rg-warn)] bg-[var(--rg-warn-soft)] px-2 py-0.5 font-mono text-[11px] font-semibold text-[var(--rg-warn)]">
-                        <Info size={12} aria-hidden="true" />
-                        <span>Partial data</span>
-                      </span>
-                    )
-                  ) : (
-                    <span className="font-mono text-[11px] text-muted">Syncing…</span>
-                  )}
-                </div>
-
-                {/* Card Body */}
-                <div className="space-y-4 p-4 sm:p-5">
-                  {featuredPlayer ? (
-                    <>
-                      {/* Interactive Player Switcher */}
-                      {sampleProfiles.length > 1 && (
-                        <div
-                          role="tablist"
-                          aria-label="Preview top Premier players"
-                          className="grid grid-cols-3 gap-1.5 rounded-lg border border-white/10 bg-[var(--rg-n-900)]/75 p-1"
-                        >
-                          {sampleProfiles.map((p, idx) => {
-                            const selected = idx === safePreviewIdx;
-                            return (
-                              <button
-                                key={p.steamId}
-                                type="button"
-                                role="tab"
-                                aria-selected={selected}
-                                onClick={() => setActivePreviewIdx(idx)}
-                                className={`cursor-pointer truncate rounded-md px-2 py-1.5 font-mono text-[11px] font-semibold transition-[background-color,color,transform] duration-150 ease-out active:scale-[0.97] ${
-                                  selected
-                                    ? 'bg-accent text-[var(--rg-on-accent)]'
-                                    : 'text-[var(--rg-text-2)] hover:bg-white/[0.06] hover:text-white'
-                                }`}
-                              >
-                                #{idx + 1} {p.name}
-                              </button>
-                            );
-                          })}
-                        </div>
-                      )}
-
-                      {/* Player Identity + Premier Crest */}
-                      <div className="flex items-center justify-between gap-3">
-                        <div className="flex min-w-0 items-center gap-3">
-                          <AvatarWithBadge
-                            src={featuredPlayer.avatar || undefined}
-                            name={featuredPlayer.name}
-                            registered={featuredPlayer.registered}
-                            size={48}
-                          />
-                          <div className="min-w-0">
-                            <div className="flex items-center gap-1.5">
-                              <p className="truncate font-display text-base font-bold text-white">
-                                {featuredPlayer.name}
-                              </p>
-                              {featuredPlayer.registered && <MemberBadge compact />}
-                            </div>
-                            <p className="font-mono text-[11px] uppercase tracking-wider text-muted">
-                              Premier #{safePreviewIdx + 1} · Live profile
-                            </p>
-                          </div>
-                        </div>
-                        <PremierCrest rating={featuredPlayer.rating || 0} />
-                      </div>
-
-                      {/* Real Telemetry KPIs + Mini Distribution Bars */}
-                      <div className="grid grid-cols-3 gap-2.5">
-                        <div className="rounded-xl border border-white/10 bg-[var(--rg-n-900)]/80 p-3">
-                          <p className="font-mono text-[11px] uppercase tracking-wider text-muted">
-                            K/D
-                          </p>
-                          <p className="mt-1 font-mono text-lg font-bold tabular-nums text-white">
-                            {featuredKd != null ? Number(featuredKd).toFixed(2) : '—'}
-                          </p>
-                          <div
-                            className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-white/10"
-                            aria-hidden="true"
-                          >
-                            {featuredKd != null && (
-                              <div
-                                className="h-full rounded-full bg-[var(--rg-series-1)] transition-[width] duration-200 ease-out"
-                                style={{ width: `${clampBar(featuredKd, 2.0)}%` }}
-                              />
-                            )}
-                          </div>
-                        </div>
-
-                        <div className="rounded-xl border border-white/10 bg-[var(--rg-n-900)]/80 p-3">
-                          <p className="font-mono text-[11px] uppercase tracking-wider text-muted">
-                            ADR
-                          </p>
-                          <p className="mt-1 font-mono text-lg font-bold tabular-nums text-white">
-                            {featuredAdr != null ? Math.round(featuredAdr) : '—'}
-                          </p>
-                          <div
-                            className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-white/10"
-                            aria-hidden="true"
-                          >
-                            {featuredAdr != null && (
-                              <div
-                                className="h-full rounded-full bg-[var(--rg-series-2)] transition-[width] duration-200 ease-out"
-                                style={{ width: `${clampBar(featuredAdr, 130)}%` }}
-                              />
-                            )}
-                          </div>
-                        </div>
-
-                        <div className="rounded-xl border border-white/10 bg-[var(--rg-n-900)]/80 p-3">
-                          <p className="font-mono text-[11px] uppercase tracking-wider text-muted">
-                            HS %
-                          </p>
-                          <p className="mt-1 font-mono text-lg font-bold tabular-nums text-white">
-                            {featuredHs != null ? `${Math.round(featuredHs)}%` : '—'}
-                          </p>
-                          <div
-                            className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-white/10"
-                            aria-hidden="true"
-                          >
-                            {featuredHs != null && (
-                              <div
-                                className="h-full rounded-full bg-[var(--rg-series-5)] transition-[width] duration-200 ease-out"
-                                style={{ width: `${clampBar(featuredHs, 100)}%` }}
-                              />
-                            )}
-                          </div>
-                        </div>
-                      </div>
-                    </>
-                  ) : (
-                    <div className="space-y-3" aria-busy={!leaderboardFailed}>
-                      <div className="flex items-center gap-3">
-                        <div className="rated-skeleton size-12 rounded-full" />
-                        <div className="flex-1 space-y-2">
-                          <div className="rated-skeleton h-4 w-32" />
-                          <div className="rated-skeleton h-3 w-24" />
-                        </div>
-                        <div className="rated-skeleton h-8 w-20 rounded-md" />
-                      </div>
-                      <div className="grid grid-cols-3 gap-2.5">
-                        <div className="rated-skeleton h-20 rounded-xl" />
-                        <div className="rated-skeleton h-20 rounded-xl" />
-                        <div className="rated-skeleton h-20 rounded-xl" />
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Featured Player's Own Latest Match Strip */}
-                  {featuredPlayer && featuredMatch && (
-                    <Link
-                      to={`/match/${encodeURIComponent(featuredMatch.id)}?player=${encodeURIComponent(featuredPlayer.steamId)}`}
-                      className="rated-interactive group flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-[var(--rg-n-900)]/85 p-2.5 hover:border-accent/45"
-                    >
-                      <div className="flex min-w-0 items-center gap-3">
-                        <div className="h-10 w-16 shrink-0 overflow-hidden rounded-lg border border-white/10">
-                          {featuredMatchImg ? (
-                            <img
-                              src={featuredMatchImg}
-                              alt=""
-                              className="h-full w-full object-cover"
-                              aria-hidden="true"
-                            />
-                          ) : (
-                            <MapFallbackTile map={featuredMatch.map} />
-                          )}
-                        </div>
-                        <div className="min-w-0">
-                          <p className="font-mono text-[11px] uppercase tracking-wider text-muted">
-                            Latest match · {featuredMatch.gameMode || 'CS2'}
-                          </p>
-                          <p className="truncate text-sm font-semibold capitalize text-white group-hover:text-accent">
-                            {mapName(featuredMatch.map)}
-                          </p>
-                        </div>
-                      </div>
-
-                      <div className="flex shrink-0 items-center gap-2">
-                        <span className="font-mono text-base font-bold tabular-nums text-white">
-                          {featuredMatch.score || '—'}
-                        </span>
-                        <ArrowUpRight
-                          size={15}
-                          aria-hidden="true"
-                          className="text-muted transition-[color,transform] duration-150 ease-out group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-accent"
-                        />
-                      </div>
-                    </Link>
-                  )}
-                </div>
-
-                {/* Card Footer CTA */}
-                {featuredPlayer && (
-                  <div className="border-t border-white/10 bg-[var(--rg-n-900)]/75 px-4 py-3 sm:px-5">
-                    <Link
-                      to={`/player/${featuredPlayer.steamId}`}
-                      className="rated-interactive flex w-full items-center justify-between text-xs font-semibold text-accent hover:underline"
-                    >
-                      <span>Open {featuredPlayer.name}&apos;s full telemetry profile</span>
-                      <ArrowRight size={14} aria-hidden="true" />
-                    </Link>
-                  </div>
-                )}
-              </div>
-            </motion.aside>
+          <div className="home-featured mx-auto mt-5 max-w-2xl text-left">
+            {showcase ? (
+              <Link to={matchPath} state={{ from: '/' }} className="home-featured-link">
+                {featuredImage && <img src={featuredImage} alt="" width={120} height={72} />}
+                <span className="min-w-0">
+                  <span className="block text-xs font-medium text-[var(--rg-text-2)]">Explore a real match</span>
+                  <span className="block font-display text-lg font-bold text-[var(--rg-text)]">{mapName(showcase.map)}</span>
+                  <span className="block text-xs capitalize text-[var(--rg-text-2)]">
+                    {showcase.game_mode || 'CS2'}
+                    {featuredRounds != null && ` · ${featuredRounds} rounds`}
+                  </span>
+                </span>
+                <span className="text-right">
+                  {featuredScore && <span className="block whitespace-nowrap font-display text-xl font-bold tabular-nums text-[var(--rg-text)]">{featuredScore}</span>}
+                  <ArrowUpRight size={17} className="ml-auto text-accent" aria-hidden="true" />
+                </span>
+              </Link>
+            ) : (
+              <a href="#recent-matches" className="home-featured-link">
+                <span>{failed ? 'Browse recent matches' : feed ? 'Recent match history' : 'Find a recent match'}</span>
+                <ArrowUpRight size={17} className="ml-auto text-accent" aria-hidden="true" />
+              </a>
+            )}
           </div>
-          {/* Live Audited Match Ticker Strip */}
-          {feed && feed.length > 0 && (
-            <motion.div
-              initial={enterInitial}
-              animate={enterAnimate}
-              transition={{ duration: 0.24, delay: 0.2, ease: EASE_OUT }}
-              className="mt-8 flex items-center gap-3 border-t border-white/10 pt-5"
-            >
-              <span className="inline-flex shrink-0 items-center gap-2 pl-1 font-mono text-[11px] font-bold uppercase tracking-wider text-accent">
-                <span className="rated-live-dot text-accent" aria-hidden="true" />
-                Live feed
-              </span>
-              <div className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto pb-1">
-                {feed.slice(0, 6).map((m) => (
-                  <Link
-                    key={m.id}
-                    to={`/match/${encodeURIComponent(m.id)}`}
-                    className="rated-interactive rg-ticker-chip inline-flex shrink-0 items-center gap-2 rounded-lg px-3 py-1.5 font-mono text-[11px] text-white"
-                  >
-                    <span className="font-semibold capitalize text-white">{mapName(m.map)}</span>
-                    <span className="tabular-nums font-bold text-accent">
-                      {m.score_team1 ?? '—'}–{m.score_team2 ?? '—'}
-                    </span>
-                    <span className="text-[var(--rg-text-3)] uppercase">{m.game_mode || 'CS2'}</span>
-                  </Link>
-                ))}
-              </div>
-            </motion.div>
-          )}
         </div>
       </section>
 
-      {/* ── MAIN CONTENT ── */}
-      <div className="mx-auto max-w-[1360px] space-y-14 px-5 py-12 sm:px-8 sm:py-16">
-        {/* 1. Interactive 6-Tab Platform Feature Showcase */}
-        <PlatformShowcase />
-
-        {/* 2. Inside a Real Match */}
-        {showcase && <ProductPreview matchId={showcase.id} />}
+      <div className="mx-auto max-w-[1360px] space-y-14 px-5 py-10 sm:px-8 sm:py-14">
+        <section aria-labelledby="home-tools-title">
+          <h2 id="home-tools-title" className="mb-4 font-display text-2xl font-bold text-[var(--rg-text)]">What do you want to explore?</h2>
+          <div className="grid gap-3 md:grid-cols-3">
+            {[
+              { to: playerPath(sampleProfiles[0]?.steamId ?? '') ?? '/leaderboard', title: 'Track player progress', description: 'See Premier ratings and performance by map.', icon: Trophy },
+              { to: showcase ? `${matchPath}?tab=rounds` : '/#recent-matches', title: 'Analyse a round', description: 'Follow the events that changed the score.', icon: Activity },
+              { to: '/compare', title: 'Compare players', description: 'Put two Steam profiles side by side.', icon: ArrowUpRight },
+            ].map(({ to, title, description, icon: Icon }) => (
+              <Link key={title} to={to} className="home-feature-link">
+                <Icon size={20} className="text-accent" aria-hidden="true" />
+                <span><strong className="block text-[var(--rg-text)]">{title}</strong><span className="mt-1 block text-sm text-[var(--rg-text-2)]">{description}</span></span>
+                <ArrowRight size={16} className="ml-auto shrink-0 text-accent" aria-hidden="true" />
+              </Link>
+            ))}
+          </div>
+        </section>
 
         {/* 3. Live Top Ranked Players */}
         {leaderboardFailed && (
@@ -774,7 +430,7 @@ export default function Home() {
               <MatchRowsSkeleton count={4} />
             </div>
           ) : feed.length ? (
-            <div className="match-feed-enter grid gap-3 lg:grid-cols-2">
+            <div className="home-recent-matches match-feed-enter grid gap-3 lg:grid-cols-2">
               {feed.map((match) => (
                 <MatchCard
                   key={match.id}
