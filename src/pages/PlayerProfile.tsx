@@ -718,10 +718,7 @@ export default function PlayerProfile() {
                 </div>
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2.5">
-                    <h1 className="break-words font-sans text-2xl font-bold tracking-tight normal-case text-white sm:text-3xl">{profile.personaname}</h1>
-                    {storedStatus && <p role="status" className="text-sm text-slate-300">
-                      {storedStatus === 'loading' ? 'Showing saved data. Loading more details…' : 'Showing saved data. Live details are unavailable.'}
-                    </p>}
+                    <h1 className="min-w-0 [overflow-wrap:anywhere] font-display text-[clamp(1.5rem,1rem+2vw,2.5rem)] font-bold leading-tight tracking-tight normal-case text-[var(--rg-text)]">{profile.personaname}</h1>
                     {isRegistered && <MemberBadge memberSince={user?.createdAt || user?.created_at} />}
                   </div>
                   <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-[var(--rg-text-2)]">
@@ -806,9 +803,13 @@ export default function PlayerProfile() {
               </div>
             </div>
 
+                    {storedStatus && <p role="status" className="rounded-lg border border-[var(--rg-border)] bg-[var(--rg-bg)] px-3 py-2 text-sm text-[var(--rg-text-2)]">
+                      {storedStatus === 'loading' ? 'Showing saved data. Loading more details…' : 'Showing saved data. Live details are unavailable.'}
+                    </p>}
+
             <dl
               aria-label="Headline player statistics"
-              className="grid grid-cols-2 gap-2.5 border-t border-white/10 pt-4 sm:grid-cols-5"
+              className="grid grid-cols-2 gap-2 border-t border-[var(--rg-border)] pt-4 md:grid-cols-5"
             >
               <div className="rounded-lg border border-white/10 bg-[color-mix(in_srgb,var(--rg-n-950)_74%,transparent)] px-3.5 py-2.5 backdrop-blur-sm transition-[border-color,background-color] duration-150 ease-out hover:border-accent/35">
                 <dt className="font-mono text-[11px] font-semibold uppercase tracking-wider text-muted">Premier</dt>
@@ -864,7 +865,7 @@ export default function PlayerProfile() {
                 </p>
               </div>
 
-              <div className="col-span-2 rounded-lg border border-white/10 bg-[color-mix(in_srgb,var(--rg-n-950)_74%,transparent)] px-3.5 py-2.5 backdrop-blur-sm transition-[border-color,background-color] duration-150 ease-out hover:border-accent/35 sm:col-span-1">
+              <div className="col-span-2 rounded-lg border border-white/10 bg-[color-mix(in_srgb,var(--rg-n-950)_74%,transparent)] px-3.5 py-2.5 backdrop-blur-sm transition-[border-color,background-color] duration-150 ease-out hover:border-accent/35 md:col-span-1">
                 <dt className="font-mono text-[11px] font-semibold uppercase tracking-wider text-muted">KAST</dt>
                 <dd className="mt-1 font-display text-2xl font-black leading-none tabular-nums text-white">
                   {heroKpis.kast.value !== null ? `${heroKpis.kast.value.toFixed(1)}%` : '—'}

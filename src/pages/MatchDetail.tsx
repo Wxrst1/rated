@@ -537,10 +537,10 @@ export default function MatchDetail() {
 
           {/* Centerpiece Broadcast Scoreboard */}
           <div className="mt-6 rounded-2xl border border-white/12 bg-[var(--rg-n-950)]/65 px-4 py-6 backdrop-blur-md sm:px-8 sm:py-7">
-            <div className="grid grid-cols-1 items-center gap-6 lg:grid-cols-[1fr_auto_1fr]">
+            <div className="grid grid-cols-2 items-stretch gap-3 lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] lg:items-center lg:gap-6">
               {/* Team 1 */}
-              <div className="flex items-center justify-between gap-4 lg:justify-end">
-                <div className="flex flex-col items-start lg:items-end">
+              <div className="flex min-w-0 flex-col-reverse items-center gap-3 rounded-xl border border-[var(--rg-border)] bg-[var(--rg-surface)]/65 p-3 text-center lg:flex-row lg:justify-end lg:border-0 lg:bg-transparent lg:p-0 lg:text-right">
+                <div className="flex flex-col items-center lg:items-end">
                   <div className="flex flex-wrap items-center gap-2">
                     {inTeam1 && (
                       <span className="rounded bg-accent px-1.5 py-0.5 font-mono text-[11px] font-bold leading-none text-[var(--rg-on-accent)] uppercase">
@@ -569,7 +569,7 @@ export default function MatchDetail() {
                 </div>
                 <div
                   className={cn(
-                    'flex h-16 min-w-[4.5rem] items-center justify-center rounded-xl border px-4 font-display text-4xl font-black tabular-nums sm:h-20 sm:min-w-[5.5rem] sm:text-5xl',
+                    'flex h-14 w-full items-center justify-center rounded-xl border px-3 font-display text-4xl lg:w-auto font-black tabular-nums sm:h-20 sm:min-w-[5.5rem] sm:text-5xl',
                     team1Won
                       ? 'border-success/45 bg-success/12 text-success'
                       : team2Won
@@ -583,7 +583,7 @@ export default function MatchDetail() {
               </div>
 
               {/* Center divider + Map Title */}
-              <div className="flex flex-col items-center text-center">
+              <div className="col-span-2 row-start-1 mb-2 flex flex-col items-center text-center lg:col-span-1 lg:col-start-2 lg:mb-0">
                 <span className="font-mono text-[11px] font-bold tracking-[0.2em] text-muted uppercase">
                   FINAL SCORE
                 </span>
@@ -604,8 +604,8 @@ export default function MatchDetail() {
               </div>
 
               {/* Team 2 */}
-              <div className="flex items-center justify-between gap-4 lg:flex-row-reverse lg:justify-end">
-                <div className="flex flex-col items-start">
+              <div className="flex min-w-0 flex-col-reverse items-center gap-3 rounded-xl border border-[var(--rg-border)] bg-[var(--rg-surface)]/65 p-3 text-center lg:flex-row-reverse lg:justify-end lg:border-0 lg:bg-transparent lg:p-0 lg:text-left">
+                <div className="flex flex-col items-center lg:items-start">
                   <div className="flex flex-wrap items-center gap-2">
                     {inTeam2 && (
                       <span className="rounded bg-accent px-1.5 py-0.5 font-mono text-[11px] font-bold leading-none text-[var(--rg-on-accent)] uppercase">
@@ -634,7 +634,7 @@ export default function MatchDetail() {
                 </div>
                 <div
                   className={cn(
-                    'flex h-16 min-w-[4.5rem] items-center justify-center rounded-xl border px-4 font-display text-4xl font-black tabular-nums sm:h-20 sm:min-w-[5.5rem] sm:text-5xl',
+                    'flex h-14 w-full items-center justify-center rounded-xl border px-3 font-display text-4xl lg:w-auto font-black tabular-nums sm:h-20 sm:min-w-[5.5rem] sm:text-5xl',
                     team2Won
                       ? 'border-success/45 bg-success/12 text-success'
                       : team1Won

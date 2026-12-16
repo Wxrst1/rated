@@ -103,8 +103,8 @@ export const ScoreboardTable = ({ teamName, players, isWinner, isBravo, selfStea
         </div>
       </div>
 
-      <div tabIndex={0} role="region" aria-label={`Scoreboard for ${teamName}`} className="overflow-x-auto">
-        <table className="w-full border-collapse text-left font-mono text-xs">
+      <div tabIndex={0} role="region" aria-label={`Scoreboard for ${teamName}`} className="match-scoreboard-scroll max-w-full overflow-auto focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
+        <table className="w-full min-w-max border-separate border-spacing-0 text-left font-mono text-xs">
           <thead>
             <tr className="border-b border-white/10 bg-[var(--rg-n-900)]/80 text-[11px] font-bold tracking-wider text-[var(--rg-text-2)] uppercase">
               <th scope="col" className="px-3 py-2.5 sm:px-4">Player</th>

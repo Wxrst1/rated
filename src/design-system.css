@@ -804,3 +804,14 @@
     animation: none;
   }
 }
+
+.rated-site .match-scoreboard-scroll :is(thead, tbody) tr > :first-child {
+  position: sticky;
+  inset-inline-start: 0;
+  z-index: 1;
+  background: var(--rg-surface);
+  border-inline-end: 1px solid var(--rg-border);
+}
+.rated-site .match-scoreboard-scroll thead tr > :first-child {
+  background: var(--rg-n-900);
+}
