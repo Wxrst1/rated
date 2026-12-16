@@ -22,6 +22,8 @@ interface PricedDropItem {
   maxPriceUsd: number | null;
   isRange: boolean;
   matchedMarketName: string | null;
+  priceProvider?: 'skinport' | 'steam' | null;
+  marketable?: boolean;
   recommended: boolean;
   rank: number;
 }
@@ -137,7 +139,8 @@ export default function ScreenshotTools() {
   };
 
   const pricedCount = careResult?.items.filter(item => item.priceUsd !== null).length ?? 0;
-  const hasMissingPrices = Boolean(careResult && pricedCount < careResult.items.length);
+  const hasMissingPrices = careResult?.items.some(item => item.marketable !== false && item.priceUsd === null);
+  const usesSteam = careResult?.items.some(item => item.priceProvider === 'steam');
 
   return (
     <section aria-labelledby="weekly-drop-pricer-heading" className="space-y-4">
@@ -274,18 +277,18 @@ export default function ScreenshotTools() {
                 </h3>
               </div>
               <div className="flex items-center gap-2 font-mono text-xs">
-                {pricedCount >= 2 && careResult.top2TotalUsd !== null && (
+                {pricedCount >= 2 && !usesSteam && careResult.top2TotalUsd !== null && (
                   <span className="rounded-md border border-[var(--rg-good)]/40 bg-[var(--rg-good)]/12 px-2.5 py-1 font-bold text-[var(--rg-good)] tabular-nums">
                     Top 2 Total: {formatUsd(careResult.top2TotalUsd)}
                   </span>
                 )}
-                {pricedCount > 0 && <span className="text-[11px] text-[var(--rg-text-3)]">{careResult.priceSource}</span>}
               </div>
             </div>
 
+            {usesSteam && <p className="text-sm text-[var(--rg-text-2)]">Steam prices are Steam Wallet estimates. Skinport prices are shown separately in USD.</p>}
             {hasMissingPrices && (
               <p role="status" className="text-sm text-[var(--rg-text-2)]">
-                {careResult.pricingAvailable === false
+                {careResult.pricingAvailable === false && pricedCount === 0
                   ? 'The price catalog is temporarily unavailable. Try again in a minute.'
                   : pricedCount === 0
                   ? 'No market prices are available for these items. A recommendation could not be calculated.'
@@ -337,6 +340,7 @@ export default function ScreenshotTools() {
                           <div className={cn('text-base font-black', item.recommended ? 'text-[var(--rg-good)]' : 'text-[var(--rg-text)]')}>
                             {formatUsd(item.priceUsd)}
                           </div>
+                          <div className="text-[11px] text-[var(--rg-text-3)]">{item.priceProvider === 'steam' ? 'Steam Market' : 'Skinport'}</div>
                           {item.isRange && item.minPriceUsd !== null && item.maxPriceUsd !== null && (
                             <div className="text-[11px] text-[var(--rg-text-3)]">
                               {formatUsd(item.minPriceUsd)}–{formatUsd(item.maxPriceUsd)}
@@ -344,7 +348,7 @@ export default function ScreenshotTools() {
                           )}
                         </>
                       ) : (
-                        <span className="text-xs text-[var(--rg-text-3)]">Price unavailable</span>
+                        <span className="text-xs text-[var(--rg-text-3)]">{item.marketable === false ? 'Not marketable' : 'Price unavailable'}</span>
                       )}
                     </div>
                   </div>

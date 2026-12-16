@@ -1,6 +1,25 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { lookupItemMarketPrice, rankCarePackageItems } from '../server/routes/visionTools';
+import { addSteamFallback, lookupItemMarketPrice, rankCarePackageItems } from '../server/routes/visionTools';
+import { parseSteamUsd } from '../server/services/steamMarketPrices';
+
+test('Steam fallback prices only missing marketable drops and preserves each source', async () => {
+  const raw = ['Kilowatt Case', 'Genesis Terminal', 'Charm Removal Pack'].map(marketHashName => ({
+    marketHashName, displayName: marketHashName, category: 'other' as const,
+  }));
+  const requests: string[] = [];
+  const initial = rankCarePackageItems(raw, new Map([['Kilowatt Case', 1]])).items;
+  const { items } = await addSteamFallback(initial, async name => {
+    requests.push(name);
+    return 2;
+  });
+  assert.deepEqual(requests, ['Sealed Genesis Terminal']);
+  assert.deepEqual(items.map(item => [item.priceProvider, item.marketable, item.recommended]), [
+    ['steam', true, true], ['skinport', true, true], [null, false, false],
+  ]);
+  assert.equal(parseSteamUsd('$1,234.50'), 1234.5);
+  assert.equal(parseSteamUsd('€1,23'), null);
+});
 
 test('lookupItemMarketPrice matches exact cases, wear ranges for skins, and never fabricates missing prices', () => {
   const prices = new Map<string, number>([

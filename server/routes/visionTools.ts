@@ -1,5 +1,6 @@
 import express, { type Express } from 'express';
 import { GoogleGenAI, Type } from '@google/genai';
+import { getSteamMarketPrice } from '../services/steamMarketPrices';
 import { getSkinPrices } from '../services/skinPrices';
 
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
@@ -24,6 +25,8 @@ export interface PricedDropItem {
   maxPriceUsd: number | null;
   isRange: boolean;
   matchedMarketName: string | null;
+  priceProvider: 'skinport' | 'steam' | null;
+  marketable: boolean;
   recommended: boolean;
   rank: number;
 }
@@ -134,24 +137,46 @@ export function rankCarePackageItems(
   priceMap: Map<string, number>
 ): { items: PricedDropItem[]; top2TotalUsd: number | null } {
   const priced = rawItems.slice(0, 6).map((item) => {
-    const lookup = lookupItemMarketPrice(priceMap, item.marketHashName, item.wear);
+    const name = normalizeMarketKey(item.marketHashName || '');
+    const marketable = name !== 'charm removal pack' && name !== 'charm detachment pack';
+    const lookup = lookupItemMarketPrice(marketable ? priceMap : new Map(), item.marketHashName, item.wear);
     return {
       displayName: String(item.displayName || item.marketHashName || 'Unknown item').trim(),
       marketHashName: String(item.marketHashName || item.displayName || '').trim(),
       category: item.category || 'other',
       wear: item.wear ? String(item.wear).trim() : null,
       ...lookup,
+      marketable,
+      priceProvider: lookup.priceUsd === null ? null : 'skinport' as const,
       recommended: false,
       rank: 0,
     };
   });
 
+  return rankPricedDrops(priced);
+}
+
+export async function addSteamFallback(items: PricedDropItem[], lookup = getSteamMarketPrice) {
+  const enriched = await Promise.all(items.map(async item => {
+    if (!item.marketable || item.priceUsd !== null) return item;
+    const wear = STANDARD_WEARS.find(value => value.toLowerCase() === item.wear?.toLowerCase());
+    const raw = item.marketHashName;
+    const name = normalizeMarketKey(raw) === 'genesis terminal' ? 'Sealed Genesis Terminal' :
+      wear && !STANDARD_WEARS.some(value => raw.toLowerCase().endsWith(`(${value.toLowerCase()})`)) ? `${raw} (${wear})` : raw;
+    const price = await lookup(name);
+    if (price === null) return item;
+    return { ...item, priceUsd: price, minPriceUsd: price, maxPriceUsd: price, matchedMarketName: name, priceProvider: 'steam' as const };
+  }));
+  return rankPricedDrops(enriched);
+}
+
+function rankPricedDrops(priced: PricedDropItem[]) {
   priced.sort((a, b) => (b.priceUsd ?? -1) - (a.priceUsd ?? -1));
 
   let recommendedCount = 0;
   let top2Sum = 0;
   for (let i = 0; i < priced.length; i++) {
-    priced[i].rank = i + 1;
+    priced[i] = { ...priced[i], rank: i + 1, recommended: false };
     if (recommendedCount < 2 && priced[i].priceUsd !== null) {
       priced[i].recommended = true;
       top2Sum += priced[i].priceUsd!;
@@ -267,7 +292,7 @@ export function registerVisionTools(app: Express) {
         }
 
         const priceMap = await getSkinPrices();
-        const ranked = rankCarePackageItems(rawItems, priceMap);
+        const ranked = await addSteamFallback(rankCarePackageItems(rawItems, priceMap).items);
 
         return res.json({
           mode: 'care-package',
