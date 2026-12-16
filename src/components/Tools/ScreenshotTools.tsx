@@ -135,6 +135,9 @@ export default function ScreenshotTools() {
     if (fileInputRef.current) fileInputRef.current.value = '';
   };
 
+  const pricedCount = careResult?.items.filter(item => item.priceUsd !== null).length ?? 0;
+  const hasMissingPrices = Boolean(careResult && pricedCount < careResult.items.length);
+
   return (
     <section aria-labelledby="weekly-drop-pricer-heading" className="space-y-4">
       <Panel className="min-w-0 space-y-4 p-5 sm:p-6">
@@ -264,18 +267,28 @@ export default function ScreenshotTools() {
               <div className="flex items-center gap-2">
                 <Sparkles size={15} className="text-[var(--rg-accent)]" aria-hidden="true" />
                 <h3 className="font-mono text-xs font-bold uppercase tracking-wider text-[var(--rg-text)]">
-                  Recommended Top 2 Picks
+                  {pricedCount === 0
+                    ? 'Detected items'
+                    : hasMissingPrices ? 'Best among priced items' : 'Recommended Top 2 Picks'}
                 </h3>
               </div>
               <div className="flex items-center gap-2 font-mono text-xs">
-                {careResult.top2TotalUsd !== null && (
+                {pricedCount >= 2 && careResult.top2TotalUsd !== null && (
                   <span className="rounded-md border border-[var(--rg-good)]/40 bg-[var(--rg-good)]/12 px-2.5 py-1 font-bold text-[var(--rg-good)] tabular-nums">
                     Top 2 Total: {formatUsd(careResult.top2TotalUsd)}
                   </span>
                 )}
-                <span className="text-[11px] text-[var(--rg-text-3)]">{careResult.priceSource}</span>
+                {pricedCount > 0 && <span className="text-[11px] text-[var(--rg-text-3)]">{careResult.priceSource}</span>}
               </div>
             </div>
+
+            {hasMissingPrices && (
+              <p role="status" className="text-sm text-[var(--rg-text-2)]">
+                {pricedCount === 0
+                  ? 'No market prices are available for these items. A recommendation could not be calculated.'
+                  : 'Some prices are unavailable. The ranking only compares items with a known price.'}
+              </p>
+            )}
 
             <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
               {careResult.items.map((item, idx) => (
@@ -294,13 +307,13 @@ export default function ScreenshotTools() {
                         {item.recommended ? (
                           <span className="inline-flex items-center gap-1 rounded border border-[var(--rg-good)]/45 bg-[var(--rg-good)]/15 px-1.5 py-0.5 font-mono text-[11px] font-bold uppercase text-[var(--rg-good)]">
                             <Award size={11} aria-hidden="true" />
-                            #{item.rank} {item.rank === 1 ? 'Best Pick' : '2nd Pick'}
+                            #{item.rank} {hasMissingPrices ? 'Priced pick' : item.rank === 1 ? 'Best Pick' : '2nd Pick'}
                           </span>
-                        ) : (
+                        ) : item.priceUsd !== null && !hasMissingPrices ? (
                           <span className="rounded border border-white/10 bg-white/[0.04] px-1.5 py-0.5 font-mono text-[11px] font-semibold uppercase text-[var(--rg-text-3)]">
                             #{item.rank} Skip
                           </span>
-                        )}
+                        ) : null}
                         <span className="font-mono text-[11px] uppercase text-[var(--rg-text-3)]">
                           {item.category}
                         </span>
@@ -328,7 +341,7 @@ export default function ScreenshotTools() {
                           )}
                         </>
                       ) : (
-                        <span className="text-xs text-[var(--rg-text-3)]">Unpriced</span>
+                        <span className="text-xs text-[var(--rg-text-3)]">Price unavailable</span>
                       )}
                     </div>
                   </div>

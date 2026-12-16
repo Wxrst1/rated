@@ -43,10 +43,11 @@ function computeLinearTrend(values: number[]): { start: number; end: number } | 
   return { start: intercept, end: intercept + slope * (n - 1) };
 }
 
-export default function PremierProgress({ matches, currentRating, from }: {
+export default function PremierProgress({ matches, currentRating, from, playerSteamId }: {
   matches: RatingMatch[];
   currentRating?: number;
   from: string;
+  playerSteamId?: string;
 }) {
   const [mode, setMode] = useState<ChartMode>('rank');
   const [showTrendLine, setShowTrendLine] = useState(true);
@@ -405,10 +406,10 @@ export default function PremierProgress({ matches, currentRating, from }: {
               </button>
               <Link
                 to={'/match/' + encodeURIComponent(match.id)}
-                state={{ from }}
+                state={{ from, playerSteamId }}
                 className="ml-1 flex min-h-8 items-center gap-1 rounded-md px-2 text-xs font-semibold text-white/85 transition-[background-color,color,transform] duration-150 ease-out hover:bg-accent/10 hover:text-accent active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-accent"
               >
-                Match <ArrowUpRight size={13} aria-hidden="true" />
+                Open match <ArrowUpRight size={13} aria-hidden="true" />
               </Link>
             </div>
           </div>

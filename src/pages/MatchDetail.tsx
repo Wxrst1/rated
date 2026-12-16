@@ -1234,22 +1234,28 @@ export default function MatchDetail() {
           ══════════════════════════════════════════════════════ */}
           {activeTab === 'ROUNDS' && (
             <motion.div key="ROUNDS" {...panelMotion} className="space-y-12">
-              <div className="flex flex-wrap gap-3 bg-white/[0.02] p-6 border border-white/5">
-                {stats.rounds.map((r: any, i: number) => (
-                  <button
-                    key={i}
-                    type="button"
-                    aria-label={`Round ${i + 1}`}
-                    aria-pressed={effectiveActiveRound === i + 1}
-                    onClick={() => selectRound(i + 1)}
-                    className={cn("w-12 h-12 flex flex-col items-center justify-center font-display font-black text-xs tabular-nums transition-[background-color,border-color,color,transform] duration-150 ease-out active:scale-[0.97] border group relative cursor-pointer",
-                    effectiveActiveRound === i+1 ? 'bg-accent text-[var(--rg-on-accent)] border-accent' : r.winnerGroup === 0 ? 'border-accent/40 text-accent hover:bg-accent/10' : 'border-blue-500/40 text-blue-400 hover:bg-blue-500/10')}
-                  >
-                    <span>{i + 1}</span>
-                    <div className={cn("absolute bottom-0 left-0 w-full h-[2px]", r.winnerGroup === 0 ? 'bg-accent' : 'bg-blue-400')} />
-                  </button>
-                ))}
-              </div>
+              {stats.rounds.length > 0 && (
+                <section aria-labelledby="round-timeline-title" className="rounded-xl border border-[var(--rg-border)] bg-[var(--rg-surface)] p-3 sm:p-5">
+                  <h2 id="round-timeline-title" className="mb-3 text-lg font-bold normal-case">Round timeline</h2>
+                  <div className="grid grid-cols-[repeat(auto-fill,minmax(4rem,1fr))] gap-2" role="group" aria-labelledby="round-timeline-title">
+                    {stats.rounds.map((r: any, i: number) => {
+                      const team = r.winnerGroup === 0 || r.winnerGroup === 1 ? r.winnerGroup + 1 : null;
+                      const score = r.scoreTeam1 != null && r.scoreTeam2 != null ? `${r.scoreTeam1}–${r.scoreTeam2}` : '—';
+                      return (
+                        <button key={i} type="button" aria-label={`Round ${i + 1}, ${team ? 'Team ' + team + ' won' : 'winner unavailable'}, score ${score}`}
+                          aria-pressed={effectiveActiveRound === i + 1} onClick={() => selectRound(i + 1)}
+                          className={cn(
+                            'flex min-h-14 flex-col items-center justify-center rounded-lg border px-1 py-1.5 font-mono text-xs tabular-nums focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent',
+                            effectiveActiveRound === i + 1 ? 'border-accent bg-accent text-[var(--rg-on-accent)]' : 'border-[var(--rg-border)] bg-[var(--rg-bg)] text-[var(--rg-text)] hover:border-accent'
+                          )}>
+                          <span className="font-bold">R{i + 1} · {team ? 'T' + team : '—'}</span>
+                          <span>{score}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </section>
+              )}
 
               {round ? (
                 <div className="space-y-4">
@@ -1258,6 +1264,21 @@ export default function MatchDetail() {
                     <span className="text-sm tabular-nums text-white/75">{round.scoreTeam1 ?? '—'}–{round.scoreTeam2 ?? '—'}</span>
                     {roundWinnerLabel ? <span className="text-sm text-accent">{roundWinnerLabel}</span> : null}
                   </div>
+                  <details open className="rounded-xl border border-[var(--rg-border)] bg-[var(--rg-surface)] p-3 sm:p-4">
+                    <summary className="cursor-pointer rounded font-semibold focus-visible:outline-2 focus-visible:outline-accent">
+                      Eliminations · {roundEvents.length}
+                    </summary>
+                    {roundEvents.length ? (
+                      <ol className="mt-2 divide-y divide-[var(--rg-border)]">
+                        {roundEvents.map((event, index) => (
+                          <li key={index} className="grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-2 py-2 text-sm [overflow-wrap:anywhere]">
+                            <span className="font-mono text-xs text-[var(--rg-text-2)]">{index + 1}.</span>
+                            <span><strong>{event.killer}</strong> eliminated <strong>{event.victim}</strong>{event.weapon ? ` · ${event.weapon}` : ''}</span>
+                          </li>
+                        ))}
+                      </ol>
+                    ) : <p className="mt-2 text-sm text-[var(--rg-text-2)]">No elimination events were recorded for this round.</p>}
+                  </details>
                   <Suspense fallback={<div className="h-[520px] animate-pulse rounded-xl border border-white/10 bg-[var(--rg-surface)]" />}>
                     <Replay2D
                       key={String(effectiveActiveRound)}

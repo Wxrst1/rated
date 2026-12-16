@@ -887,6 +887,18 @@ export default function PlayerProfile() {
           
           {activeTab === 'OVERVIEW' && (
              <motion.div key="OVERVIEW" {...panelMotion} className="profile-overview min-w-0 space-y-4">
+                <nav aria-label="On this overview" className="flex flex-wrap gap-2">
+                  {[
+                    ['premier-progress', 'Premier progression'],
+                    ['overview-recent', 'Recent matches'],
+                    ...(stats.mapStats?.length ? [['overview-maps', 'Map performance']] : []),
+                  ].map(([id, label]) => (
+                    <a key={id} href={'#' + id}
+                      className="inline-flex min-h-11 items-center rounded-lg border border-[var(--rg-border)] bg-[var(--rg-surface)] px-3 text-sm text-[var(--rg-text)] hover:border-accent focus-visible:outline-2 focus-visible:outline-accent">
+                      {label}
+                    </a>
+                  ))}
+                </nav>
                 {/* ── UNIFIED TRUST + STATS OVERVIEW + ANOMALIES FRAME ── */}
                 <div className="rated-glow-card relative grid min-w-0 grid-cols-1 overflow-hidden rounded-xl border border-white/10 bg-[var(--rg-surface)] lg:grid-cols-12 lg:divide-x lg:divide-white/10">
                   <div
@@ -953,7 +965,7 @@ export default function PlayerProfile() {
                     />
                   </div>
                   <div className="min-w-0 lg:col-span-8">
-                    <PremierProgress matches={filteredMatches} currentRating={user?.premierRating} from={historyPath} />
+                    <div id="premier-progress" className="min-w-0 scroll-mt-24"><PremierProgress matches={filteredMatches} currentRating={user?.premierRating} from={historyPath} playerSteamId={playerId} /></div>
                   </div>
                 </div>
 
@@ -1060,7 +1072,7 @@ export default function PlayerProfile() {
                 />
 
                 {/* ── RECENT MATCHES ── */}
-                <section aria-label="Recent matches" className="rated-glow-card rounded-xl border border-[var(--rg-border)] bg-[var(--rg-surface)] p-4">
+                <section id="overview-recent" aria-label="Recent matches" className="scroll-mt-24 rated-glow-card rounded-xl border border-[var(--rg-border)] bg-[var(--rg-surface)] p-4">
                    <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
                       <h2 className="profile-data-heading"><Activity size={16} aria-hidden="true" />Recent matches</h2>
                       <button type="button" onClick={() => setActiveTab('MATCHES')} className="rated-interactive cursor-pointer rounded px-2 py-1 text-xs font-semibold text-[var(--rg-accent)] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--rg-accent)]/60">
@@ -1084,7 +1096,7 @@ export default function PlayerProfile() {
 
                 {/* ── MAP PERFORMANCE STRIP ── */}
                 {stats.mapStats && stats.mapStats.length > 0 && (
-                  <section aria-label="Map performance">
+                  <section id="overview-maps" className="scroll-mt-24" aria-label="Map performance">
                     <h2 className="profile-data-heading mb-3"><MapIcon size={16} aria-hidden="true" />Map performance</h2>
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
                       {stats.mapStats.slice(0, 4).map((ms: any) => {
