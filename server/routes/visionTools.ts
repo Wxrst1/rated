@@ -73,7 +73,8 @@ export function lookupItemMarketPrice(
     }
   }
 
-  const normRaw = normalizeMarketKey(raw);
+  const normalizedName = normalizeMarketKey(raw);
+  const normRaw = normalizedName === 'genesis terminal' ? 'sealed genesis terminal' : normalizedName;
   const exactNorm = normalizedIndex.get(normRaw);
   if (exactNorm) {
     return {
@@ -118,20 +119,6 @@ export function lookupItemMarketPrice(
       isRange: prices.length > 1 && prices[0] !== prices[prices.length - 1],
       matchedMarketName: ftHit?.key ?? wearHits[0].key,
     };
-  }
-
-  if (normRaw.length >= 6) {
-    for (const [normKey, entry] of normalizedIndex.entries()) {
-      if (normKey.includes(normRaw) || normRaw.includes(normKey)) {
-        return {
-          priceUsd: entry.price,
-          minPriceUsd: entry.price,
-          maxPriceUsd: entry.price,
-          isRange: false,
-          matchedMarketName: entry.key,
-        };
-      }
-    }
   }
 
   return { priceUsd: null, minPriceUsd: null, maxPriceUsd: null, isRange: false, matchedMarketName: null };
@@ -286,7 +273,8 @@ export function registerVisionTools(app: Express) {
           mode: 'care-package',
           items: ranked.items,
           top2TotalUsd: ranked.top2TotalUsd,
-          priceSource: 'Skinport live market cache (USD)',
+          priceSource: 'Skinport market data (USD)',
+          pricingAvailable: priceMap.size > 0,
         });
       } catch (err: any) {
         console.error('[VisionTools] Scan failed:', err?.message || err);

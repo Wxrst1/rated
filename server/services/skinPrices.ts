@@ -3,6 +3,7 @@ const CACHE_TTL_MS = 6 * 60 * 60 * 1000; // 6 hours
 
 let priceMap: Map<string, number> | null = null;
 let expiresAt = 0;
+let retryAfter = 0;
 let inflight: Promise<Map<string, number>> | null = null;
 
 export async function getSkinPrices(): Promise<Map<string, number>> {
@@ -13,20 +14,20 @@ export async function getSkinPrices(): Promise<Map<string, number>> {
     return inflight;
   }
 
+  if (Date.now() < retryAfter) return priceMap ?? new Map<string, number>();
+
   inflight = (async () => {
     try {
       const controller = { signal: AbortSignal.timeout(8000) };
       const res = await fetch(SKINPORT_PRICES_URL, {
         signal: controller.signal,
         headers: {
-          'Accept-Encoding': 'br, gzip',
+          'Accept-Encoding': 'br',
           'User-Agent': 'Mozilla/5.0 (compatible; RatedGG/1.0)',
         },
       });
 
-      if (!res.ok) {
-        return priceMap ?? new Map<string, number>();
-      }
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const items: any[] = await res.json();
       const next = new Map<string, number>();
       if (Array.isArray(items)) {
@@ -45,12 +46,13 @@ export async function getSkinPrices(): Promise<Map<string, number>> {
           }
         }
       }
-      if (next.size > 0) {
-        priceMap = next;
-        expiresAt = Date.now() + CACHE_TTL_MS;
-      }
-      return priceMap ?? next;
-    } catch {
+      if (!next.size) throw new Error('No usable catalog prices');
+      priceMap = next;
+      expiresAt = Date.now() + CACHE_TTL_MS;
+      return next;
+    } catch (error) {
+      retryAfter = Date.now() + 60_000;
+      console.warn('[Skinport] Price catalog refresh failed:', error instanceof Error ? error.message : 'Unknown error');
       return priceMap ?? new Map<string, number>();
     } finally {
       inflight = null;

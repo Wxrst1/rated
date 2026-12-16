@@ -25,6 +25,13 @@ test('lookupItemMarketPrice matches exact cases, wear ranges for skins, and neve
   const graffiti = lookupItemMarketPrice(prices, 'Recoil AK-47 (Wire Blue)');
   assert.equal(graffiti.priceUsd, 0.03);
 
+  const similarItems = new Map([
+    ['Sealed Genesis Terminal', 0.05],
+    ['Charm Removal Pack Bundle', 3.50],
+  ]);
+  assert.equal(lookupItemMarketPrice(similarItems, 'Genesis Terminal').matchedMarketName, 'Sealed Genesis Terminal');
+  assert.equal(lookupItemMarketPrice(similarItems, 'Charm Removal Pack').priceUsd, null);
+
   const missing = lookupItemMarketPrice(prices, 'Nonexistent Mythical Item 9999');
   assert.equal(missing.priceUsd, null);
 });

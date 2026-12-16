@@ -31,6 +31,7 @@ interface CarePackageResult {
   items: PricedDropItem[];
   top2TotalUsd: number | null;
   priceSource: string;
+  pricingAvailable?: boolean;
 }
 
 function formatUsd(val: number): string {
@@ -284,7 +285,9 @@ export default function ScreenshotTools() {
 
             {hasMissingPrices && (
               <p role="status" className="text-sm text-[var(--rg-text-2)]">
-                {pricedCount === 0
+                {careResult.pricingAvailable === false
+                  ? 'The price catalog is temporarily unavailable. Try again in a minute.'
+                  : pricedCount === 0
                   ? 'No market prices are available for these items. A recommendation could not be calculated.'
                   : 'Some prices are unavailable. The ranking only compares items with a known price.'}
               </p>
