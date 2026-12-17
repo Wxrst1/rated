@@ -1,5 +1,5 @@
 import express, { type Express } from 'express';
-import { GoogleGenAI, Type } from '@google/genai';
+import { ApiError, GoogleGenAI, Type, type GenerateContentParameters } from '@google/genai';
 import { getSteamMarketPrice } from '../services/steamMarketPrices';
 import { getSkinPrices } from '../services/skinPrices';
 
@@ -50,7 +50,10 @@ export function lookupItemMarketPrice(
   isRange: boolean;
   matchedMarketName: string | null;
 } {
-  const raw = String(marketHashName || '').trim();
+  const marketName = String(marketHashName || '').trim();
+  const explicitWear = STANDARD_WEARS.find(value => value.toLowerCase() === wear?.trim().toLowerCase());
+  const hasWearSuffix = STANDARD_WEARS.some(value => marketName.toLowerCase().endsWith(`(${value.toLowerCase()})`));
+  const raw = marketName && explicitWear && !hasWearSuffix ? `${marketName} (${explicitWear})` : marketName;
   if (!raw || priceMap.size === 0) {
     return { priceUsd: null, minPriceUsd: null, maxPriceUsd: null, isRange: false, matchedMarketName: null };
   }
@@ -58,15 +61,6 @@ export function lookupItemMarketPrice(
   const direct = priceMap.get(raw);
   if (typeof direct === 'number' && Number.isFinite(direct) && direct > 0) {
     return { priceUsd: direct, minPriceUsd: direct, maxPriceUsd: direct, isRange: false, matchedMarketName: raw };
-  }
-
-  const cleanWear = wear?.trim();
-  if (cleanWear && !raw.includes(`(${cleanWear})`)) {
-    const withWear = `${raw} (${cleanWear})`;
-    const hit = priceMap.get(withWear);
-    if (typeof hit === 'number' && Number.isFinite(hit) && hit > 0) {
-      return { priceUsd: hit, minPriceUsd: hit, maxPriceUsd: hit, isRange: false, matchedMarketName: withWear };
-    }
   }
 
   const normalizedIndex = new Map<string, { key: string; price: number }>();
@@ -102,12 +96,12 @@ export function lookupItemMarketPrice(
     }
   }
 
-  const baseWithoutWear = normRaw
-    .replace(/\s*\((factory new|minimal wear|field-tested|well-worn|battle-scarred)\)\s*$/i, '')
-    .trim();
+  if (hasWearSuffix || explicitWear) {
+    return { priceUsd: null, minPriceUsd: null, maxPriceUsd: null, isRange: false, matchedMarketName: null };
+  }
   const wearHits: Array<{ wear: string; key: string; price: number }> = [];
   for (const w of STANDARD_WEARS) {
-    const hit = normalizedIndex.get(`${baseWithoutWear} (${w.toLowerCase()})`);
+    const hit = normalizedIndex.get(`${normRaw} (${w.toLowerCase()})`);
     if (hit) wearHits.push({ wear: w, key: hit.key, price: hit.price });
   }
 
@@ -235,7 +229,7 @@ export function registerVisionTools(app: Express) {
       const ai = new GoogleGenAI({ apiKey: geminiKey });
 
       try {
-        const response = await ai.models.generateContent({
+        const request: GenerateContentParameters = {
           model: 'gemini-2.5-flash',
           contents: [
             {
@@ -280,10 +274,15 @@ export function registerVisionTools(app: Express) {
               required: ['items'],
             },
           },
+        };
+        const response = await ai.models.generateContent(request).catch((err: unknown) => {
+          if (!(err instanceof ApiError) || err.status !== 503) throw err;
+          console.warn('[VisionTools] Gemini Flash unavailable. Retrying with Flash-Lite.');
+          return ai.models.generateContent({ ...request, model: 'gemini-2.5-flash-lite' });
         });
 
         const text = response.text || '{}';
-        const parsed = JSON.parse(text);
+        const parsed = JSON.parse(text.trim().replace(/^```(?:json)?\s*([\s\S]*?)\s*```$/i, '$1'));
         const rawItems = Array.isArray(parsed?.items) ? parsed.items : [];
         if (rawItems.length === 0) {
           return res.status(422).json({

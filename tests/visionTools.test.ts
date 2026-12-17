@@ -21,6 +21,21 @@ test('Steam fallback prices only missing marketable drops and preserves each sou
   assert.equal(parseSteamUsd('€1,23'), null);
 });
 
+test('known wear uses Steam when Skinport only quotes a different wear', async () => {
+  const name = 'Souvenir XM1014 | Jungle';
+  const prices = new Map([[`${name} (Minimal Wear)`, 120]]);
+  const { items } = rankCarePackageItems([
+    { displayName: name, marketHashName: name, category: 'skin', wear: 'Field-Tested' },
+  ], prices);
+  assert.equal(lookupItemMarketPrice(prices, `${name} (Field-Tested)`).priceUsd, null);
+  const result = await addSteamFallback(items, async queriedName => {
+    assert.equal(queriedName, `${name} (Field-Tested)`);
+    return 82.87;
+  });
+  assert.equal(result.items[0].priceProvider, 'steam');
+  assert.equal(result.items[0].priceUsd, 82.87);
+});
+
 test('lookupItemMarketPrice matches exact cases, wear ranges for skins, and never fabricates missing prices', () => {
   const prices = new Map<string, number>([
     ['Kilowatt Case', 0.85],
