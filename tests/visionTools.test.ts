@@ -21,6 +21,25 @@ test('Steam fallback prices only missing marketable drops and preserves each sou
   assert.equal(parseSteamUsd('€1,23'), null);
 });
 
+test('Dead Hand terminal OCR aliases use the official name in both markets', async () => {
+  const official = 'Sealed Dead Hand Terminal';
+  const drop = {
+    displayName: 'Terminal Dead Hand Selado',
+    marketHashName: 'Sealed Terminal Dead Hand',
+    category: 'charm' as const,
+  };
+  const fromSkinport = rankCarePackageItems([drop], new Map([[official, 0.4]])).items[0];
+  assert.equal(fromSkinport.marketHashName, official);
+  assert.equal(fromSkinport.category, 'other');
+  assert.equal(fromSkinport.priceProvider, 'skinport');
+  const missing = rankCarePackageItems([drop], new Map()).items;
+  const fromSteam = await addSteamFallback(missing, async name => {
+    assert.equal(name, official);
+    return 0.19;
+  });
+  assert.equal(fromSteam.items[0].priceProvider, 'steam');
+});
+
 test('known wear uses Steam when Skinport only quotes a different wear', async () => {
   const name = 'Souvenir XM1014 | Jungle';
   const prices = new Map([[`${name} (Minimal Wear)`, 120]]);

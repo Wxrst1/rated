@@ -39,6 +39,19 @@ function normalizeMarketKey(name: string): string {
     .trim();
 }
 
+function canonicalMarketName(name: string): string {
+  switch (normalizeMarketKey(name)) {
+    case 'genesis terminal':
+      return 'Sealed Genesis Terminal';
+    case 'sealed terminal dead hand':
+    case 'terminal dead hand selado':
+    case 'sealed dead hand terminal':
+      return 'Sealed Dead Hand Terminal';
+    default:
+      return name;
+  }
+}
+
 export function lookupItemMarketPrice(
   priceMap: Map<string, number>,
   marketHashName: string,
@@ -70,8 +83,7 @@ export function lookupItemMarketPrice(
     }
   }
 
-  const normalizedName = normalizeMarketKey(raw);
-  const normRaw = normalizedName === 'genesis terminal' ? 'sealed genesis terminal' : normalizedName;
+  const normRaw = normalizeMarketKey(canonicalMarketName(raw));
   const exactNorm = normalizedIndex.get(normRaw);
   if (exactNorm) {
     return {
@@ -131,13 +143,16 @@ export function rankCarePackageItems(
   priceMap: Map<string, number>
 ): { items: PricedDropItem[]; top2TotalUsd: number | null } {
   const priced = rawItems.slice(0, 6).map((item) => {
-    const name = normalizeMarketKey(item.marketHashName || '');
+    const marketHashName = canonicalMarketName(String(item.marketHashName || item.displayName || '').trim());
+    const name = normalizeMarketKey(marketHashName);
     const marketable = name !== 'charm removal pack' && name !== 'charm detachment pack';
-    const lookup = lookupItemMarketPrice(marketable ? priceMap : new Map(), item.marketHashName, item.wear);
+    const lookup = lookupItemMarketPrice(marketable ? priceMap : new Map(), marketHashName, item.wear);
     return {
       displayName: String(item.displayName || item.marketHashName || 'Unknown item').trim(),
-      marketHashName: String(item.marketHashName || item.displayName || '').trim(),
-      category: item.category || 'other',
+      marketHashName,
+      category: name === 'sealed dead hand terminal'
+        ? 'other' as const
+        : item.category || 'other',
       wear: item.wear ? String(item.wear).trim() : null,
       ...lookup,
       marketable,
@@ -154,9 +169,8 @@ export async function addSteamFallback(items: PricedDropItem[], lookup = getStea
   const enriched = await Promise.all(items.map(async item => {
     if (!item.marketable || item.priceUsd !== null) return item;
     const wear = STANDARD_WEARS.find(value => value.toLowerCase() === item.wear?.toLowerCase());
-    const raw = item.marketHashName;
-    const name = normalizeMarketKey(raw) === 'genesis terminal' ? 'Sealed Genesis Terminal' :
-      wear && !STANDARD_WEARS.some(value => raw.toLowerCase().endsWith(`(${value.toLowerCase()})`)) ? `${raw} (${wear})` : raw;
+    const raw = canonicalMarketName(item.marketHashName);
+    const name = wear && !STANDARD_WEARS.some(value => raw.toLowerCase().endsWith(`(${value.toLowerCase()})`)) ? `${raw} (${wear})` : raw;
     const price = await lookup(name);
     if (price === null) return item;
     return { ...item, priceUsd: price, minPriceUsd: price, maxPriceUsd: price, matchedMarketName: name, priceProvider: 'steam' as const };
